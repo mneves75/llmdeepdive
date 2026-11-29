@@ -111,19 +111,22 @@ async function headerFailures(base, production, selfTest) {
   if (response.headers.get('content-security-policy') !== csp) failures.push('served CSP differs from dist/_headers')
   // A browser ignores the rules unless the header reaches HTML and the rule
   // set is served with its own media type.
-  let rules = readFileSync(`${DIST_ROOT}/_headers`, 'utf8').match(/Speculation-Rules: (.+)/)?.[1]?.trim()
-  if (!rules) return ['dist/_headers has no Speculation-Rules line']
-  if (selfTest) rules += '; self-test'
+  const ownRules = readFileSync(`${DIST_ROOT}/_headers`, 'utf8').match(/Speculation-Rules: (.+)/)?.[1]?.trim()
+  if (!ownRules) return ['dist/_headers has no Speculation-Rules line']
+  const rules = selfTest ? `${ownRules}; self-test` : ownRules
   if (response.headers.get('speculation-rules') !== rules) failures.push(`HTML served with Speculation-Rules ${response.headers.get('speculation-rules') ?? 'none'}, expected ${rules}`)
   const ruleType = selfTest ? 'application/json' : 'application/speculationrules+json'
   const ruleSet = await fetchRetrying(`${base}/speculation.json`)
   const servedType = ruleSet.headers.get('content-type')?.split(';')[0]?.trim()
   if (servedType !== ruleType) failures.push(`speculation.json served as ${servedType ?? 'nothing'}, expected ${ruleType}`)
-  // Every non-HTML file detaches the rule set; robots.txt stands for them all.
+  // Every non-HTML file detaches the build's rule set; robots.txt stands for
+  // them all. The zone's Speed Brain adds its own rule set wherever none is
+  // set, so only ours counts as a leak, and the self-test demands it instead.
   const plainRules = (await fetchRetrying(`${base}/robots.txt`)).headers.get('speculation-rules')
-  if (selfTest ? plainRules === null : plainRules !== null) {
-    failures.push(`robots.txt served with Speculation-Rules ${plainRules ?? 'none'}, expected ${selfTest ? 'a value (self-test)' : 'none'}`)
+  if ((plainRules === ownRules) !== selfTest) {
+    failures.push(`robots.txt served with Speculation-Rules ${plainRules ?? 'none'}, expected ${selfTest ? `${ownRules} (self-test)` : `anything but ${ownRules}`}`)
   }
+  if (plainRules !== null && plainRules !== ownRules) console.log(`note: robots.txt carries an edge-added Speculation-Rules ${plainRules}, not the build's`)
   if (response.headers.get('content-encoding') !== encoding) {
     failures.push(`HTML served with content-encoding ${response.headers.get('content-encoding') ?? 'none'}, expected ${encoding}`)
   }

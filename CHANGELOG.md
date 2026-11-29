@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`verify:live` no longer fails production on the zone's own speculation rules.** Cloudflare Speed Brain adds `Speculation-Rules: "/cdn-cgi/speculation"` to every production response that arrives without one, including the non-HTML files the build detaches. The 0.20.0 check failed on `robots.txt` for any header, so the first production run of 0.20.0 was red even though the build's detach rules worked: all nine non-HTML paths probed carried Speed Brain's value, never ours. The check now fails only on the build's rule set (`"/speculation.json"`) and prints any other value as a note. Its `--self-test` demands that rule set and still catches the defect; production passes with all 33 injected defects caught. `dist/` is unchanged.
+
 ## [0.20.0] — 2026-11-29
 
 Faster pages and faster CI, with no visual change. Every number below was
@@ -22,7 +26,7 @@ measured on the release build or against production 0.19.0 on 2026-11-29.
     - a click activated it (`activationStart` ≈ 11.97 s);
     - the completion survived and the visit was recorded.
   - A control build with the unguarded 0.19 behaviour wrote `ldd:last:en` while hidden and failed the check. On the home page, three.js was fetched only after activation.
-  - `pnpm verify:live` now checks the served `Speculation-Rules` header on HTML, its absence on `robots.txt`, and the rule set's media type. Its `--self-test` plants all three defects (33 on production, up from 30).
+  - `pnpm verify:live` now checks the served `Speculation-Rules` header on HTML, that `robots.txt` does not carry the build's rule set, and the rule set's media type. Its `--self-test` plants all three defects (33 on production, up from 30).
 - **TLA+ models of the two implicit state machines** (`docs/models/`, checked with the TLC from the tlaplus `v1.8.0` release asset, build `2.0 2026-11-28`, rev `40a7882`):
   - `LessonCompletion.tla`: completion across prerender, activation, reloads and a second tab. Results by mode:
 

@@ -352,6 +352,17 @@ argument. Do not add `main` or bindings to `wrangler.jsonc`.
   The header belongs on documents only: `gen-headers.mjs` detaches it from
   every non-HTML file it finds in `dist/`, and `verify:live` checks
   `robots.txt` on the target.
+- **The zone's Speed Brain adds a rule set of its own.** On production every
+  response that arrives without a `Speculation-Rules` header gets
+  `"/cdn-cgi/speculation"` (conservative prefetch), so each detached non-HTML
+  file carries it. Staging on `workers.dev` is off the zone and never shows it.
+  Cloudflare documents that an origin header is never overridden, so HTML keeps
+  ours. The header applies a rule set only to the Document its response creates
+  (HTML §7.6.3): subresources never apply it, and the text, XML and SVG files
+  have no links for it to match. `verify:live` therefore fails only when
+  `robots.txt` carries *our* rule set, and it prints any other value as a
+  note. Production 0.20.0 first failed the stricter check, which counted any
+  header. Speed Brain is an owner zone setting, left on as of 2026-11-29.
 - **A prerendered page writes nothing until it is shown.** Hovering a link must
   not record a visit or touch completion. The teach-back and the quiz write
   only on input, and the theme toggle never writes on load (a corrupt value
