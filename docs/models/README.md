@@ -25,7 +25,9 @@ holds a module; `loading` has an import in flight; at most one import runs.
 Liveness: a search that starts always settles.
 
 `SearchMachine.small.cfg` (MaxSeq 3, MaxAttempt 2): no error, 4,873 distinct
-states, depth 14. Controls, each one substitution in the model:
+states, depth 14, in seconds. `SearchMachine.cfg` (MaxSeq 5, MaxAttempt 3): no
+error, 273,705 distinct states, depth 22, about half an hour. Controls, each one
+substitution in the model, run on the small bounds:
 
 | Control | Result |
 | --- | --- |

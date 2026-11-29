@@ -9,7 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  # Builds dist/ once and hands it to every job that reads it. The history
+  # scans stay here so a leak fails before anything else spends minutes. The
+  # build script runs content:parity itself.
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -43,12 +46,43 @@ jobs:
         env:
           PRIVATE_REFS_NAMES: ${{ secrets.PRIVATE_REFS_NAMES }}
       - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --audit-level=high
       - run: pnpm build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          # dist/.well-known/security.txt is a hidden path.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # Every gate that reads source or dist/ without a browser.
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # tests/content-dates.test.mjs reads each lesson's last commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: pnpm audit --audit-level=high
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
-      - run: pnpm content:parity
       - run: pnpm content:stubs
       - run: pnpm content:graph
       - run: pnpm content:citations
@@ -57,13 +91,46 @@ jobs:
       - run: pnpm content:excerpts
       - run: pnpm a11y:contrast
       - run: pnpm budget
-      # Rendered layout in real engines: overflow, ids, page errors, scroll
-      # regions and the inline-maths baseline. Browser builds are pinned by the
-      # locked playwright version.
-      - run: pnpm exec playwright install --with-deps chromium webkit firefox
-      - run: pnpm render:check --self-test
-      - run: pnpm verify:learning
-      - run: pnpm render:check
+
+  # Rendered layout and the learning record in real engines, one job per
+  # slice so the slowest gate sets the time instead of their sum. Firefox has
+  # no WebGL on the hosted runner, so it shares a slice with WebKit: a slice in
+  # which no engine has WebGL fails the explorer check on purpose. Browser
+  # builds are pinned by the locked playwright version.
+  browsers:
+    needs: build
+    name: ${{ matrix.gate }} (${{ matrix.engines }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { gate: 'render:check', engines: 'chromium', install: 'chromium' }
+          - { gate: 'render:check', engines: 'webkit,firefox', install: 'webkit firefox' }
+          - { gate: 'render:check --self-test', engines: 'chromium', install: 'chromium' }
+          - { gate: 'render:check --self-test', engines: 'webkit,firefox', install: 'webkit firefox' }
+          - { gate: 'verify:learning', engines: 'chromium,webkit', install: 'chromium webkit' }
+    env:
+      RENDER_BROWSERS: ${{ matrix.engines }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: pnpm exec playwright install --with-deps ${{ matrix.install }}
+      - run: pnpm ${{ matrix.gate }}
 
   # The agent-engineering exercises (tracks 14-25). Website gates never run
   # Python; this job runs every suite a lesson calls runnable. No API key, no
