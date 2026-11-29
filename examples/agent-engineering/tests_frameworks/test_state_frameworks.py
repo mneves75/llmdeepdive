@@ -1,4 +1,4 @@
-"""Lesson 14.5: the track's mechanisms in LangGraph 1.2.12 and Temporal 1.34.0.
+"""Lesson 14.5: the track's mechanisms in LangGraph 1.2.14 and Temporal 1.34.0.
 
 Needs the ``frameworks`` dependency group. The Temporal tests start Temporal's
 time-skipping test server, which the SDK downloads on first use.

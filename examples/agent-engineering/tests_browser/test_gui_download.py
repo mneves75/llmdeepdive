@@ -85,6 +85,32 @@ class Download(unittest.TestCase):
         self.assertEqual(outcome.status, "done")
         self.assertEqual(len(outcome.rows), 4)
 
+    def test_concurrent_file_at_destination_survives_rejection_and_collision(self):
+        # A file created concurrently at the destination during staging must not be
+        # deleted when the download is rejected or overwritten when it succeeds.
+        may_target = self.folder / "report-2026-05.csv"
+        may_btn = self.page.get_by_role("button", name="Download May 2026 CSV", exact=True)
+
+        def click_may_and_race():
+            may_btn.click()
+            may_target.write_bytes(b"keep-may")
+
+        rejected = download_report(self.page, click_may_and_race, period="2026-05", folder=self.folder, trace=self.trace, timeout_ms=3000)
+        self.assertEqual(rejected.status, "failed")
+        self.assertEqual(may_target.read_bytes(), b"keep-may")
+
+        march_target = self.folder / "report-2026-03.csv"
+        march_btn = self.page.get_by_role("button", name="Download March 2026 CSV", exact=True)
+
+        def click_march_and_race():
+            march_btn.click()
+            march_target.write_bytes(b"keep-march")
+
+        collided = download_report(self.page, click_march_and_race, period="2026-03", folder=self.folder, trace=self.trace, timeout_ms=3000)
+        self.assertEqual(collided.status, "failed")
+        self.assertIn("already exists", collided.reason)
+        self.assertEqual(march_target.read_bytes(), b"keep-march")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-# 0.21.0 progress
+# 0.21.1 progress
 
 Audit reports:
 - `docs/audits/2026-11-29-seo-ai-visibility-audit.md`
@@ -8,6 +8,7 @@ Test status: `tests.json`.
 
 ## Done
 
+- **Phase 7 (`0.21.1` Dependabot & Regression Test Follow-up):** Upgraded `langgraph` (`1.2.12` → `1.2.14`) and `langgraph-checkpoint-sqlite` (`3.1.1` → `3.1.2`) in `examples/agent-engineering/` closing GitHub Dependabot alerts #43 and #50 (updating lesson `14.5` EN/pt-BR and `frameworks.py` / `test_state_frameworks.py` pins), added `test_concurrent_file_at_destination_survives_rejection_and_collision` in `examples/agent-engineering/tests_browser/test_gui_download.py` covering `download_report`'s `O_CREAT|O_EXCL` concurrent-destination protection, and documented the four `0.21.0` verifier follow-up fixes (`drill.py` tenant-scoped outbox, `workflow.py` `TOTAL_EXPR`/single-`=`, `model.py` UTF-8 catch, `browser.py` `O_EXCL` staging).
 - **Phase 1 (Baseline & Audits):** Verified `main` == `origin/main` (`a38caa3`), created `feat/seo-security-modernization-0.21`. Completed deterministic 556-page SEO crawl, live HTTP/redirect/header probes, real Chromium desktop/mobile CWV & raw-vs-JS DOM diff, and real-browser AI visibility benchmark (Gemini 0/8 mentions; ChatGPT/Claude blocked by Cloudflare/Turnstile; Perplexity blocked by login wall — none bypassed).
 - **Phase 2 (Six-Phase `security-audit`, `standard` profile, budget 40):** Ran 4 recon + 8 Wave 1 hunters + Wave 1 critic (`needs_wave2`) + 3 Wave 2 hunters + distinct Final critic (`clean`, 11 units, 119 reviewed paths, 0 unresolved) + 4 independent Phase 3 verifiers. Validated `findings.json` (28 confirmed findings in `examples/agent-engineering/`: 7 High, 18 Medium, 3 Low; 0 confirmed vulnerabilities on deployed website or `qwen-local-lab`) and `coverage-ledger.json` via official skill validators.
 - **Phase 3 (SEO, E-E-A-T & 2026+ UI Polish):** Added bilingual `/about/` + `/pt-br/about/` (`AboutPage` + `Person` JSON-LD), author attribution on lessons, fixed 6 broken 404 language links, filled all 72 empty `data-continue-link` anchors, strengthened `<main>` inlinks to `/explore/` and `/roadmap/`, updated 4 stale meta descriptions, replaced `<h2 id="search-title">` with `<p class="search__heading">`, tightened 10 over-600px lesson titles, reduced `/explore/` desktop CLS 98% (`0.03466` → `0.00067`), added scroll-driven fade hints (`@property` + longhand `animation-timeline: scroll(self inline)`), added `interpolate-size: allow-keywords`, removed redundant `<nav aria-label>` role words, and fixed macOS WebKit search Escape focus return. Visually verified desktop/mobile screenshots (Desk & Field) and `/explore/` from 2 angles.

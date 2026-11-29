@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.21.1] — 2026-11-29
+
+Dependency security updates and regression test follow-up to `0.21.0`.
+
+### Security
+
+- **Dependabot alerts #43 and #50 (`examples/agent-engineering/uv.lock`):** Upgraded `langgraph` (`1.2.12` → `1.2.14`) and `langgraph-checkpoint-sqlite` (`3.1.1` → `3.1.2`), verified `DEFAULT_RECURSION_LIMIT == 10007` and updated lesson `14.5` (EN + pt-BR) and framework suite headers to match the pinned versions.
+
+### Fixed
+
+- **Browser download concurrency regression test:** Added `test_concurrent_file_at_destination_survives_rejection_and_collision` in `examples/agent-engineering/tests_browser/test_gui_download.py` exercising `download_report`'s staged `TemporaryDirectory` + `O_CREAT|O_EXCL` write against the live Playwright portal.
+- **Follow-up hardening record from `0.21.0`:** Documented the four verifier-driven fixes landed before `v0.21.0` shipped (`drill.py` tenant-scoped outbox delivery, `workflow.py` strict `TOTAL_EXPR`/single-`=` invoice parsing, `model.py` `UnicodeDecodeError` protocol error handling, and `browser.py` `O_CREAT|O_EXCL` staging).
+
 ## [0.21.0] — 2026-11-29
 
 Senior SEO & E-E-A-T hardening, 2026+ progressive UI polish, and remediation of all 28 confirmed findings from a six-phase coverage-led source security audit.
