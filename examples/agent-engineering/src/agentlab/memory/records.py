@@ -76,12 +76,16 @@ def promote(observation: MemoryRecord, corroboration: MemoryRecord | None, *, me
     if observation.origin not in TRUSTED_ORIGINS and (corroboration is None or corroboration.origin != "system_of_record"):
         raise UnverifiedFact(f"{observation.origin} text needs a system-of-record source before it is a fact")
     sources = (observation,) if corroboration is None else (observation, corroboration)
+    if corroboration is not None and corroboration.origin == "system_of_record":
+        origin, text = "system_of_record", corroboration.text
+    else:
+        origin, text = observation.origin, observation.text
     return MemoryRecord(
         memory_id=memory_id,
         tenant_id=observation.tenant_id,
         kind="semantic",
-        origin=sources[-1].origin,
-        text=observation.text,
+        origin=origin,
+        text=text,
         created_at=at,
         readers=_narrowest(observation.readers, corroboration.readers if corroboration else frozenset()),
         derived_from=tuple(s.memory_id for s in sources),

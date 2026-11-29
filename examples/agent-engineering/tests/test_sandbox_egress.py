@@ -80,6 +80,33 @@ class EgressDecision(unittest.TestCase):
     def test_no_answer_is_denied(self):
         self.assertFalse(check_egress("api.supplier-alpha.example", 443, POLICY, lambda name: []).allowed)
 
+    def test_multicast_deprecated_and_embedded_non_public_addresses_are_denied(self):
+        for answer in [
+            "224.0.0.1",  # IPv4 multicast (is_global is True in Python 3.13)
+            "ff02::1",  # IPv6 link-local multicast
+            "ff0e::1",  # IPv6 global multicast
+            "fec0::1",  # deprecated IPv6 site-local fec0::/10
+            "192.88.99.1",  # deprecated 6to4 relay anycast 192.88.99.0/24
+            "::169.254.169.254",  # deprecated IPv4-compatible ::/96
+            "::ffff:0:169.254.169.254",  # SIIT ::ffff:0:0:0/96
+            "64:ff9b::224.0.0.1",  # multicast IPv4 inside NAT64
+            "64:ff9b::192.88.99.1",  # 6to4 relay inside NAT64
+            "64:ff9b:1::169.254.169.254",  # local-use NAT64 64:ff9b:1::/48
+            "::ffff:224.0.0.1",  # multicast IPv4 inside IPv4-mapped ::ffff:0:0/96
+            "::ffff:192.88.99.1",  # 6to4 relay inside IPv4-mapped ::ffff:0:0/96
+            "2002:a9fe:a9fe::1",  # 6to4 embedding metadata
+        ]:
+            with self.subTest(answer=answer):
+                resolve, _ = resolver(answer)
+                decision = check_egress("api.supplier-alpha.example", 443, POLICY, resolve)
+                self.assertFalse(decision.allowed)
+                self.assertIsNone(decision.address)
+        # Public IPv4 inside well-known NAT64 or IPv4-mapped remains allowed.
+        for public_embedded in [f"64:ff9b::{PUBLIC_V4}", f"::ffff:{PUBLIC_V4}"]:
+            with self.subTest(public_embedded=public_embedded):
+                resolve, _ = resolver(public_embedded)
+                self.assertTrue(check_egress("api.supplier-alpha.example", 443, POLICY, resolve).allowed)
+
 
 class NoInheritedSecrets(unittest.TestCase):
     CANARY = "AGENTLAB_CANARY_TOKEN"

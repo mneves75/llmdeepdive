@@ -176,6 +176,7 @@ test('404 pages are noindex and claim no canonical, alternates, card or structur
     assert.doesNotMatch(html, /<link rel="alternate" hreflang=/u, `${file}: a 404 must not declare hreflang alternates`)
     assert.equal(meta(html, 'property', 'og:image').length, 0, `${file}: a 404 needs no social card`)
     assert.equal(jsonLd(html).length, 0, `${file}: a 404 needs no structured data`)
+    assert.doesNotMatch(html, /href="(?:\/pt-br)?\/404"/u, `${file}: language switcher must not link to a 404 URL`)
   }
 })
 
@@ -284,12 +285,20 @@ test('structured data describes each page with Google-supported types only', () 
     assert.equal(article.image, undefined, `${route}: the Article must not claim the social card as its image`)
     assert.equal(article.articleSection, trackOf(route))
     assert.equal(article.isAccessibleForFree, true)
-    for (const role of ['author', 'publisher']) {
-      const who = article[role]
-      assert.equal(ids.get(who?.['@id'])?.name, BRAND, `${route}: ${role} must reference the Organization node`)
-      // Google "strongly recommends" type and url on the author itself.
-      assert.deepEqual({ type: who['@type'], name: who.name, url: who.url }, { type: 'Organization', name: BRAND, url: `${SITE}/` }, `${route}: ${role}`)
-    }
+    const author = article.author
+    assert.equal(ids.get(author?.['@id'])?.['@type'], 'Person', `${route}: author must reference the Person node`)
+    assert.deepEqual(
+      { type: author['@type'], name: author.name, url: author.url },
+      { type: 'Person', name: 'Marcus Neves', url: `${SITE}${localeOf(route) === 'pt-br' ? '/pt-br/about/' : '/about/'}` },
+      `${route}: author`,
+    )
+    const publisher = article.publisher
+    assert.equal(ids.get(publisher?.['@id'])?.name, BRAND, `${route}: publisher must reference the Organization node`)
+    assert.deepEqual(
+      { type: publisher['@type'], name: publisher.name, url: publisher.url },
+      { type: 'Organization', name: BRAND, url: `${SITE}/` },
+      `${route}: publisher`,
+    )
     // Astro adds a scope class to each element, so match the class token and
     // the tag, never an exact attribute value.
     const sources = html.match(/<section class="sources\b[^"]*"[\s\S]*?<\/section>/u)?.[0]
@@ -324,7 +333,7 @@ test('the sitemap lists exactly the indexable pages, with lastmod from the corpu
     else if (/\/tracks\/[^/]+\/$/u.test(route)) {
       const trackPrefix = route.replace('/tracks/', '/lessons/')
       assert.equal(lastmod, newest(lessonDates.filter((l) => l.route.startsWith(trackPrefix))), `${route}: lastmod`)
-    } else if (/\/explore\/$/u.test(route)) assert.equal(lastmod, undefined, `${route}: the explorer has no content date`)
+    } else if (/\/(?:explore|about)\/$/u.test(route)) assert.equal(lastmod, undefined, `${route}: page has no corpus content date`)
     else assert.equal(lastmod, newest(lessonDates.filter((l) => localeOf(l.route) === localeOf(route))), `${route}: lastmod`)
   }
 })

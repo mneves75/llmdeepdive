@@ -38,6 +38,8 @@ def advance(state: RunState, to: str) -> RunState:
     """
     if to not in TRANSITIONS.get(state.status, frozenset()):
         raise IllegalTransition(f"{state.status} -> {to} is not in the table")
+    if state.step >= state.max_steps:
+        raise IllegalTransition(f"step budget exhausted ({state.step}/{state.max_steps})")
     step = state.step + 1
     if step >= state.max_steps and to not in TERMINAL:
         to = "failed"  # the budget is spent and the run has not finished

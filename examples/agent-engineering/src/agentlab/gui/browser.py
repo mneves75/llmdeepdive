@@ -8,6 +8,7 @@ test controls the browser, the context's device scale factor and cleanup.
 from __future__ import annotations
 
 import hashlib
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from agentlab.gui.control import ActionBudget, BudgetExhausted, Outcome, Target
 from agentlab.gui.coordinates import Frame, OffscreenTarget, image_to_viewport, png_size
 from agentlab.gui.marks import Mark, parse_marks, pick_mark
-from agentlab.gui.report import ReportRejected, check_download_url, safe_destination, validate_report
+from agentlab.gui.report import MAX_REPORT_BYTES, ReportRejected, check_download_url, safe_destination, validate_report
 from agentlab.gui.session import CredentialVault, PageState, classify_page, origin_of
 from agentlab.gui.trace import Trace
 
@@ -93,6 +94,8 @@ def sign_in(page: Page, vault: CredentialVault, portal_origin: str, budget: Acti
     The vault refuses any origin it was not registered for, so a lookalike page
     raises PermissionError before a single field is filled.
     """
+    if origin_of(page.url) != portal_origin:
+        raise PermissionError(f"unexpected origin {origin_of(page.url)!r}, expected {portal_origin!r}")
     credential = vault.release(page.url)
     budget.spend("sign_in")
     page.get_by_label("Username", exact=True).fill(credential.username)
@@ -124,16 +127,36 @@ def download_report(page: Page, press: Callable[[], object], *, period: str, fol
     if failure is not None:
         return Outcome("failed", f"the download failed: {failure}")
     destination: Path | None = None
+    created_destination = False
     try:
         check_download_url(download.url, origin_of(page.url))
         destination = safe_destination(folder, download.suggested_filename)
-        download.save_as(destination)
-        rows = validate_report(destination, period=period)
+        try:
+            temp_path = download.path() if hasattr(download, "path") else None
+        except Exception:
+            temp_path = None  # remote Playwright sessions transfer via save_as() below
+        if temp_path is not None and temp_path.exists() and temp_path.stat().st_size > MAX_REPORT_BYTES:
+            raise ReportRejected(f"{temp_path.stat().st_size} bytes is larger than any report")
+        with tempfile.TemporaryDirectory() as staging_dir:
+            staged = Path(staging_dir) / destination.name
+            download.save_as(staged)
+            rows = validate_report(staged, period=period)
+            payload = staged.read_bytes()
+            try:
+                with destination.open("xb") as out:
+                    created_destination = True
+                    out.write(payload)
+            except FileExistsError as error:
+                raise ReportRejected(f"{destination.name} already exists; a download never overwrites a file") from error
     except ReportRejected as error:
-        if destination is not None:
-            destination.unlink(missing_ok=True)  # a rejected file must not look like a result later
+        if created_destination and destination is not None:
+            destination.unlink(missing_ok=True)
         trace.record("gui.download", ok=False, reason=str(error))
         return Outcome("failed", str(error))
+    except BaseException:
+        if created_destination and destination is not None:
+            destination.unlink(missing_ok=True)
+        raise
     trace.record("gui.download", ok=True, file=destination.name, rows=len(rows))
     return Outcome("done", f"{len(rows)} rows for {period} in {destination.name}", tuple(rows))
 

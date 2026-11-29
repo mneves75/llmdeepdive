@@ -67,6 +67,21 @@ class PortalOverHttp(unittest.TestCase):
     def test_an_export_without_a_session_never_sends_data(self):
         self.assertEqual(self.get("/export?period=2026-03").status, 303)
 
+    def test_negative_or_non_integer_content_length_on_login_returns_400(self):
+        import http.client
+
+        parsed = urllib.parse.urlsplit(self.url)
+        for bad_length in ("-1", "abc"):
+            with self.subTest(content_length=bad_length):
+                conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+                conn.putrequest("POST", "/login")
+                conn.putheader("Content-Length", bad_length)
+                conn.endheaders(b"username=x&password=y")
+                resp = conn.getresponse()
+                resp.read()
+                conn.close()
+                self.assertEqual(resp.status, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

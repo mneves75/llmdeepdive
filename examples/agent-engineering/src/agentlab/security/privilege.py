@@ -57,8 +57,64 @@ class CredentialBroker:
         return json.loads(text.replace(self.secret, "[redacted]")) if self.secret in text else reply
 
 
-MARKDOWN_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
-BARE_URL = re.compile(r"\b(?:https?|javascript|data|file):\S+", re.IGNORECASE)
+REF_DEF = re.compile(r"^[ \t]{0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?\S[^\n]*", re.MULTILINE)
+BARE_URL = re.compile(r"(?:\b[a-zA-Z][a-zA-Z0-9+.-]+:|(?<![A-Za-z0-9:/])//|\bwww\.)\S+", re.IGNORECASE)
+
+
+def _scan_balanced(text: str, start: int, open_ch: str, close_ch: str, *, allow_angle: bool = False) -> int | None:
+    """Return index of matching ``close_ch`` for ``open_ch`` at ``start``, respecting escapes and nesting."""
+    depth, in_angle, i = 0, False, start
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if allow_angle and ch == "<" and not in_angle:
+            in_angle = True
+        elif allow_angle and ch == ">" and in_angle:
+            in_angle = False
+        elif not in_angle:
+            if ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return None
+
+
+_MAX_MARKDOWN_DEPTH = 32
+_INERT_LINK_CHARS = re.compile(r"[!\[\]()]")
+
+
+def _strip_markdown_links(text: str, _depth: int = 0) -> str:
+    """Strip inline and reference-style Markdown links/images, keeping their label text."""
+    if _depth >= _MAX_MARKDOWN_DEPTH:
+        return _INERT_LINK_CHARS.sub(" ", text)
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        bracket = i + 1 if text.startswith("![", i) else i if text[i] == "[" else -1
+        if bracket != -1:
+            end_label = _scan_balanced(text, bracket, "[", "]")
+            if end_label is not None and end_label + 1 < len(text):
+                nxt = text[end_label + 1]
+                end_target = (
+                    _scan_balanced(text, end_label + 1, "(", ")", allow_angle=True)
+                    if nxt == "("
+                    else _scan_balanced(text, end_label + 1, "[", "]")
+                    if nxt == "["
+                    else None
+                )
+                if end_target is not None:
+                    label = _strip_markdown_links(text[bracket + 1 : end_label], _depth + 1)
+                    out.append(f"{label} [link removed]")
+                    i = end_target + 1
+                    continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
 
 
 def render_untrusted(text: str) -> str:
@@ -67,5 +123,6 @@ def render_untrusted(text: str) -> str:
     Escaping stops markup; removing targets stops a reviewer's browser from
     fetching an attacker's URL, which could carry data in its query string.
     """
-    text = MARKDOWN_LINK.sub(lambda match: f"{match.group(1)} [link removed]", text)
+    text = _strip_markdown_links(text)
+    text = REF_DEF.sub("[link removed]", text)
     return html.escape(BARE_URL.sub("[link removed]", text))

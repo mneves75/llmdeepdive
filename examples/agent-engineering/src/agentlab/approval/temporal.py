@@ -57,6 +57,8 @@ class ApprovalWorkflow:
         waited = workflow.now() - started
         if self.decision == "deny":
             return f"denied by {self.decided_by} after {waited}"
+        if workflow.now() >= self.request.expires_at:
+            return "expired"
         number = await workflow.execute_activity_method(
             SubmitActivities.submit_invoice, request_json, start_to_close_timeout=timedelta(seconds=30)
         )
@@ -72,6 +74,8 @@ class ApprovalWorkflow:
         """Raising here rejects the Update before it reaches the history."""
         if self.decision is not None:
             raise ValueError(f"already {self.decision}")
+        if workflow.now() >= self.request.expires_at:
+            raise ValueError("the approval expired")
         if decision not in ("approve", "deny"):
             raise ValueError(f"unknown decision {decision!r}")
         if content_sha256 != self.request.content_sha256:

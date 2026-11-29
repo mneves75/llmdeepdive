@@ -107,3 +107,8 @@ class HostileOutputs(unittest.TestCase):
         response = SubprocessBackend().run(request(code))
         self.assertEqual(response.artifacts, ())
         self.assertEqual(response.rejected, ("out: not a directory",))
+
+    def test_an_unreadable_output_directory_returns_rejected_instead_of_crashing(self):
+        response = SubprocessBackend().run(request("import os\nos.chmod('out', 0)"))
+        self.assertEqual(response.artifacts, ())
+        self.assertEqual(response.rejected, ("out: not readable",))

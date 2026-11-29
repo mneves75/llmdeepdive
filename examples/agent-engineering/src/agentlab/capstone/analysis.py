@@ -43,7 +43,7 @@ def timeline(events: Sequence[ExecutionEvent], secrets: tuple[str, ...] = ()) ->
     for event in events:
         offset = (event.at - start).total_seconds()
         cause = f" <- #{event.parent}" if event.parent is not None else ""
-        details = " ".join(f"{key}={_clean(value, secrets)}" for key, value in sorted(event.data.items()))
+        details = " ".join(f"{_clean(key, secrets)}={_clean(value, secrets)}" for key, value in sorted(event.data.items()))
         lines.append(f"+{offset:.3f}s #{event.seq} {event.kind}{cause} {details}".rstrip())
     return lines
 
@@ -86,7 +86,7 @@ def review_postmortem(postmortem: Postmortem, events: Sequence[ExecutionEvent], 
     if not postmortem.recovery_evidence:
         problems.append("no event shows the recovery or the safe stop")
     written = "\n".join(value if isinstance(value, str) else "\n".join(value) for value in texts.values())
-    problems += [f"a secret appears in the postmortem ({len(secret)} characters)" for secret in secrets if secret in written]
+    problems += [f"a secret appears in the postmortem ({len(secret)} characters)" for secret in secrets if secret and secret in written]
     # A quoted line of the original message is raw user data; long lines only, so "Regards," is not a leak.
     for raw in raw_inputs:
         leaked = [line.strip() for line in raw.splitlines() if len(line.strip()) >= 20 and line.strip() in written]

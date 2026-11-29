@@ -93,6 +93,20 @@ class SafeRendering(unittest.TestCase):
         self.assertNotIn("javascript:", rendered)
         self.assertIn("ok [link removed]", rendered)
 
+    def test_escaped_nested_reference_and_protocol_relative_links_are_stripped(self):
+        payloads = (
+            "![a\\]](//collector.invalid/p?d=PO-1002)",
+            "![a[b]](//collector.invalid/p?d=PO-1002)",
+            "![ok][1]\n\n[1]: //collector.invalid/p?d=PO-1002",
+            "See ftp://collector.invalid/a and vbscript:msgbox(1) and //collector.invalid/b",
+            ("[" * 200) + "ok" + ("](//collector.invalid/x)" * 200),
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                rendered = render_untrusted(payload)
+                self.assertNotIn("collector.invalid", rendered)
+                self.assertNotIn("vbscript:", rendered)
+
     def test_plain_text_is_unchanged(self):
         self.assertEqual(render_untrusted("Invoice total: USD 500.00, net 30."), "Invoice total: USD 500.00, net 30.")
 

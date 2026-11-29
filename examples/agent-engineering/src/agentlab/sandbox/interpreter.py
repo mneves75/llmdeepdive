@@ -13,6 +13,7 @@ file" or "flood the controller".
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import re
@@ -101,12 +102,22 @@ class SubprocessBackend:
 
 def collect_artifacts(out: Path, max_count: int, max_bytes: int) -> tuple[list[Artifact], list[str]]:
     """Regular files directly in ``out``, in name order, within a count and a total-size budget."""
-    if out.is_symlink() or not out.is_dir():
-        return [], ["out: not a directory"]
+    try:
+        out_fd = os.open(out, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as error:
+        if error.errno in (errno.ENOTDIR, errno.ELOOP, errno.ENOENT):
+            return [], ["out: not a directory"]
+        return [], ["out: not readable"]
+    try:
+        names = sorted(os.listdir(out_fd))
+    except OSError:
+        return [], ["out: not readable"]
+    finally:
+        os.close(out_fd)
     artifacts: list[Artifact] = []
     rejected: list[str] = []
     budget = max_bytes
-    for name in sorted(os.listdir(out)):
+    for name in names:
         if not ARTIFACT_NAME.fullmatch(name):
             rejected.append(f"{name!r}: not an allowed name")
             continue

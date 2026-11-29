@@ -259,6 +259,6 @@ export function sanitizeSearchUrl(raw: unknown, origin: string, baseHref: string
   } catch {
     return null
   }
-  if (resolved.origin !== origin || resolved.pathname.startsWith('//')) return null
+  if ((resolved.protocol !== 'http:' && resolved.protocol !== 'https:') || resolved.origin !== origin || resolved.pathname.startsWith('//')) return null
   return resolved.href
 }

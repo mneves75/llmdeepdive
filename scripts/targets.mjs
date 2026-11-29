@@ -9,10 +9,11 @@ export const TARGETS = {
 
 /** The base URL for `--target` or `--base`, without a trailing slash. */
 export function resolveBase(target, base) {
-  const url = base ?? TARGETS[target]
+  const known = Object.hasOwn(TARGETS, target)
+  const url = base ?? (known ? TARGETS[target] : null)
   if (!url) {
     throw new Error(
-      target in TARGETS
+      known
         ? `--target ${target} has no URL configured. Set BENCH_STAGING_URL, or pass --base <url>.`
         : `Unknown --target ${target}. Use one of: ${Object.keys(TARGETS).join(', ')}`,
     )

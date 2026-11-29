@@ -381,8 +381,8 @@ argument. Do not add `main` or bindings to `wrangler.jsonc`.
   live request shows a 103 from this Worker.
 - **`! Header` removes only what an earlier rule added**, so the `/*` rule
   stays first in `_headers` and each detach follows it.
-- Asset limits: 100,000 files per version, 25 MiB each. The build emits ~770
-  files, 239 of them PNGs (a social card per page plus the logo).
+- Asset limits: 100,000 files per version, 25 MiB each. The build emits ~1,808
+  files, 557 of them PNGs (a social card per indexable page plus the logo).
 - `not_found_handling: "404-page"` needs a real `404.html` to resolve to.
   `src/pages/404.astro` and `src/pages/pt-br/404.astro` are it; without them
   every bad URL returns a zero-byte body, which is how it shipped once already.
@@ -458,7 +458,8 @@ whole contract against `dist/`.
   goes into the pages that already have it.
 - **Only structured-data types Google supports for this kind of page.**
   `WebSite` + `Organization` on the home pages, `BreadcrumbList` on every other
-  page, `Article` on lessons. No `Course` (Google's course list requires
+  page, `AboutPage` + `Person` on `/about/` and `/pt-br/about/`, `Article` (with
+  `Person` author) on lessons. No `Course` (Google's course list requires
   instructor-led courses with a roster of students, and a mismatch risks a
   manual action), no `FAQPage` (retired 7 May 2026), no quiz or Q&A markup.
   Never state a date the corpus does not hold: the Article has no

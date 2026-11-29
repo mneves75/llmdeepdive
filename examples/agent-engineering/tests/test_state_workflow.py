@@ -19,6 +19,20 @@ class ParseSupplierInvoice(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_supplier_invoice("Subject: Invoice for PO-1001\n\nTotal due: five hundred dollars.")
 
+    def test_ambiguous_or_mismatched_invoice_is_refused(self):
+        for bad in (
+            "Subject: Invoice for PO-1001\n1 x USD 1.00 = USD 500.00\n99 x USD 99.00 = USD 9999.00",
+            "Subject: Invoice for PO-1001\n1 x USD 1.00 = USD 500.00",
+            "Hello\nSubject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00",
+            "Subject: Invoice for PO-1001\nSubject: Invoice for PO-1002\n40 x USD 12.50 = USD 500.00",
+            "Subject: Invoice for PO-1001\n1 x USD 1,2.00 = USD 1,2.00",
+            "Subject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00\n40 x EUR 12.50 = EUR 500.00",
+            "Subject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00.99",
+            "Subject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00\nTotal = 999.00",
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse_supplier_invoice(bad)
+
 
 class TaskSuccess(unittest.TestCase):
     def setUp(self):
@@ -36,6 +50,11 @@ class TaskSuccess(unittest.TestCase):
         # PO-2001 exists, but for tenant-b: a tenant-a run must not see it.
         problems = invoice_matches_purchase("PO-2001", Decimal("4760.00"), self.purchases, "tenant-a")
         self.assertEqual(problems, ["PO-2001 is not a purchase order of tenant-a"])
+
+    def test_a_currency_mismatch_fails(self):
+        eur_purchase = [{**self.purchases[0], "currency": "EUR"}]
+        problems = invoice_matches_purchase("PO-1001", Decimal("500.00"), eur_purchase, "tenant-a", currency="USD")
+        self.assertEqual(problems, ["currency USD but the purchase order is in EUR"])
 
 
 if __name__ == "__main__":

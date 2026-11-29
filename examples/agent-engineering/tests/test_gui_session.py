@@ -47,6 +47,16 @@ class Redaction(unittest.TestCase):
         trace.record("gui.navigate", url=f"{ORIGIN}/login?debug={PASSWORD}", notes=[f"typed {PASSWORD}"])
         self.assertNotIn(PASSWORD, trace.text())
 
+    def test_dict_keys_empty_secrets_and_overlapping_secrets_are_handled_safely(self):
+        trace = Trace(run_id="r1", secrets=("", "", "pass", "password123"), clock=clock)
+        trace.record("gui.api", headers={"X-Key-password123": "ok"}, nested={"password123": "val"})
+        text = trace.text()
+        self.assertNotIn("password123", text)
+        self.assertNotIn("word123", text)
+        self.assertIn("X-Key-[secret]", text)
+        event = json.loads(text)[0]
+        self.assertEqual(event["data"]["nested"], {"[secret]": "val"})
+
     def test_ordinary_values_are_kept(self):
         trace = Trace(run_id="r1", secrets=(PASSWORD,), clock=clock)
         trace.record("gui.fill", target="textbox:Username", value="buyer.test")

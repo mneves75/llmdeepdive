@@ -14,9 +14,11 @@ until it is fixed. The same address is published in
   Static Assets, with a hash-pinned Content-Security-Policy. There is no
   server, account, form submission or database: what a learner writes stays in
   their browser (`localStorage`).
-- **The exercises in `examples/agent-engineering/`.** Educational code that runs
-  on the learner's own machine with synthetic data. A flaw that would mislead a
-  learner into an unsafe pattern is in scope; the project is not deployed.
+- **The exercises in `examples/agent-engineering/` and `examples/qwen-local-lab/`.**
+  Educational code that runs on the learner's own machine (or inside a local
+  browser tab) with synthetic data or pinned public model weights. A flaw that
+  would mislead a learner into an unsafe pattern or compromise local asset
+  integrity is in scope; neither example project is deployed.
 
 Only the version currently live on llmdeepdive.com is supported.
 

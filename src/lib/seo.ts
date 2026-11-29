@@ -67,6 +67,8 @@ const cardCopy = {
     roadmapKicker: '16-level path & 100-day track',
     exploreHeadline: 'Anatomy of an LLM',
     exploreKicker: 'Interactive 3D explorer',
+    aboutHeadline: 'About llmdeepdive',
+    aboutKicker: 'Authorship, privacy & sources',
     track: (n: string) => `Track ${n}`,
     lesson: (n: string) => `Lesson ${n}`,
     count: (tracks: number, lessons: number) => `${tracks} tracks · ${lessons} lessons`,
@@ -79,6 +81,8 @@ const cardCopy = {
     roadmapKicker: '16 níveis e trilha de 100 dias',
     exploreHeadline: 'Anatomia de um LLM',
     exploreKicker: 'Explorador 3D interativo',
+    aboutHeadline: 'Sobre o llmdeepdive',
+    aboutKicker: 'Autoria, privacidade e fontes',
     track: (n: string) => `Trilha ${n}`,
     lesson: (n: string) => `Aula ${n}`,
     count: (tracks: number, lessons: number) => `${tracks} trilhas · ${lessons} aulas`,
@@ -135,27 +139,61 @@ export function roadmapCard(locale: Locale): Card {
   return card({ kicker: copy.roadmapKicker, headline: copy.roadmapHeadline, footer: ui[locale].tagline })
 }
 
+export function aboutCard(locale: Locale): Card {
+  const copy = cardCopy[locale]
+  return card({ kicker: copy.aboutKicker, headline: copy.aboutHeadline, footer: ui[locale].tagline })
+}
+
 // ── Structured data ─────────────────────────────────────────────────────────
 
 const ORGANIZATION_ID = `${SITE}/#organization`
+const AUTHOR_ID = `${SITE}/#author`
 const WEBSITE_ID = `${SITE}/#website`
 export const LOGO = { path: '/og/logo.png', size: 512 } as const
+export const AUTHOR_NAME = 'Marcus Neves'
+export const AUTHOR_URL = 'https://mvneves.dev/'
+export const AUTHOR_GITHUB = 'https://github.com/mneves75'
+export const AUTHOR_EMAIL = 'contato@mvneves.dev'
 
 /**
- * How an Article names the site as author and publisher: Google "strongly
- * recommends" `@type` and `url` on the author itself, and the `@id` ties it to
- * the full node below.
+ * How an Article names the site as publisher and the human author as author:
+ * Google "strongly recommends" `@type` and `url` on the author itself, and the
+ * `@id` ties it to the full Person / Organization nodes below.
  */
 const organizationRef = { '@type': 'Organization', '@id': ORGANIZATION_ID, name: BRAND, url: `${SITE}/` } as const
+const authorRef = (locale: Locale) =>
+  ({ '@type': 'Person', '@id': AUTHOR_ID, name: AUTHOR_NAME, url: localeUrl(locale, '/about/') }) as const
 
-/** On every page; the Article's author and publisher point at it by `@id`. */
+/** On every page; Organization.founder and Article.author point at it by `@id`. */
+export const authorNode: LdNode = {
+  '@type': 'Person',
+  '@id': AUTHOR_ID,
+  name: AUTHOR_NAME,
+  url: `${SITE}/about/`,
+  sameAs: [AUTHOR_URL, AUTHOR_GITHUB],
+}
+
+/** On every page; the Article's publisher points at it by `@id`. */
 export const organizationNode: LdNode = {
   '@type': 'Organization',
   '@id': ORGANIZATION_ID,
   name: BRAND,
   url: `${SITE}/`,
   logo: { '@type': 'ImageObject', url: new URL(LOGO.path, SITE).href, width: LOGO.size, height: LOGO.size },
-  sameAs: [REPO],
+  founder: { '@id': AUTHOR_ID },
+  sameAs: [REPO, AUTHOR_URL],
+}
+
+export function aboutPageNode(locale: Locale): LdNode {
+  const url = localeUrl(locale, '/about/')
+  return {
+    '@type': 'AboutPage',
+    '@id': `${url}#webpage`,
+    url,
+    inLanguage: bcp47[locale],
+    mainEntity: { '@id': AUTHOR_ID },
+    publisher: { '@id': ORGANIZATION_ID },
+  }
 }
 
 /** Google reads the site name from WebSite markup on the domain's home page. */
@@ -212,7 +250,7 @@ export function articleNode(input: {
     dateModified: input.modified.toISOString(),
     inLanguage: bcp47[input.locale],
     articleSection: input.section,
-    author: organizationRef,
+    author: authorRef(input.locale),
     publisher: organizationRef,
     isAccessibleForFree: true,
     license: `${REPO}/blob/main/LICENSE`,

@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from agentlab.domain import InvoiceDraft, Principal, RunState
-from agentlab.state.checkpoints import CheckpointStore
+from agentlab.state.checkpoints import CheckpointStore, StaleWrite
 from agentlab.state.outbox import FakeInvoiceService, deliver_pending, idempotency_key, reconcile
 from agentlab.state.transitions import advance
 
@@ -66,6 +66,28 @@ class Outbox(unittest.TestCase):
         deliver_pending(self.store, self.service)
         self.assertEqual(self.store.outbox_result(self.key), ("done", "AP-0001"))
         self.assertEqual(len(self.service.invoices), 1)
+
+    def test_done_outbox_row_cannot_regress_to_pending(self):
+        deliver_pending(self.store, self.service, tenant_id="tenant-a")
+        with self.assertRaises(StaleWrite):
+            self.store.mark(self.key, "pending", tenant_id="tenant-a")
+        self.assertEqual(self.store.outbox_result(self.key, tenant_id="tenant-a"), ("done", "AP-0001"))
+        self.assertEqual(self.service.create_calls, 1)
+
+    def test_deliver_pending_drains_remaining_rows_when_another_worker_wins(self):
+        second_key = idempotency_key("run-2", "create_invoice")
+        s2 = advance(RunState(run_id="run-2", principal=Principal(user_id="u-buyer", tenant_id="tenant-a")), "checked")
+        self.store.save(advance(s2, "ready"), 0, effects=[(second_key, DRAFT)])
+
+        class RacingService(FakeInvoiceService):
+            def create(inner, key, draft):
+                number = super().create(key, draft)
+                if key == self.key:
+                    self.store.mark(key, "done", number, tenant_id="tenant-a", expected_status="pending")
+                return number
+
+        deliver_pending(self.store, RacingService(), tenant_id="tenant-a")
+        self.assertEqual(self.store.outbox_result(second_key, tenant_id="tenant-a")[0], "done")
 
 
 if __name__ == "__main__":

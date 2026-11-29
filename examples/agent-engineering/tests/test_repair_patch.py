@@ -52,6 +52,8 @@ class PatchPolicy(unittest.TestCase):
     def test_a_rewrite_is_refused_as_too_large(self):
         rewrite = FIX + "\n" + "\n".join(f"HELPER_{n} = {n}" for n in range(MAX_CHANGED_LINES))
         self.assertTrue(check_patch(patch("pricing.py", rewrite), PROJECT, ALLOWED).startswith("too large:"))
+        prefix_bypass = FIX + "\n" + "\n".join(f"++{n}" for n in range(MAX_CHANGED_LINES + 5))
+        self.assertTrue(check_patch(patch("pricing.py", prefix_bypass), PROJECT, ALLOWED).startswith("too large:"))
 
     def test_a_patch_that_changes_nothing_is_refused(self):
         self.assertEqual(check_patch(patch("pricing.py", PROJECT["pricing.py"]), PROJECT, ALLOWED), "changes nothing")

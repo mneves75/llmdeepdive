@@ -8,6 +8,7 @@ tokens and time. Writes use lesson 14.3's compare-and-swap on a version column.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,20 +74,38 @@ class BudgetStore:
 
     def charge(self, run_id: str, spent: Spent, *, attempts: int = 0, tokens: int = 0, seconds: float = 0.0, record: AttemptRecord | None = None) -> Spent:
         """Commit ``spent`` plus these amounts, or raise ``StaleWrite`` if another writer got there first."""
-        new = Spent.model_validate({
-            **spent.model_dump(),
-            "version": spent.version + 1,
-            "attempts": spent.attempts + attempts,
-            "tokens": spent.tokens + tokens,
-            "seconds": spent.seconds + float(seconds),
-            "history": spent.history + ((record,) if record else ()),
-        })
-        if spent.version == 0:
-            sql, args = "INSERT INTO repair_budget (run_id, version, body) VALUES (?, 1, ?) ON CONFLICT (run_id) DO NOTHING", (run_id, new.model_dump_json())
-        else:
-            sql, args = "UPDATE repair_budget SET version = ?, body = ? WHERE run_id = ? AND version = ?", (new.version, new.model_dump_json(), run_id, spent.version)
-        if self._db.execute(sql, args).rowcount != 1:
-            raise StaleWrite(f"the budget of {run_id} changed since version {spent.version}")
+        if attempts < 0 or tokens < 0 or seconds < 0 or not math.isfinite(seconds):
+            raise ValueError("budget deltas must be non-negative and finite")
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self._db.execute("SELECT version, body FROM repair_budget WHERE run_id = ?", (run_id,)).fetchone()
+            current = Spent() if row is None else Spent.model_validate_json(row[1])
+            expected_version = 0 if row is None else row[0]
+            if expected_version != current.version or expected_version != spent.version:
+                raise StaleWrite(f"the budget of {run_id} changed since version {spent.version}")
+            new = Spent(
+                version=current.version + 1,
+                attempts=current.attempts + attempts,
+                tokens=current.tokens + tokens,
+                seconds=current.seconds + float(seconds),
+                history=current.history + ((record,) if record else ()),
+            )
+            if row is None:
+                self._db.execute(
+                    "INSERT INTO repair_budget (run_id, version, body) VALUES (?, ?, ?)",
+                    (run_id, new.version, new.model_dump_json()),
+                )
+            else:
+                updated = self._db.execute(
+                    "UPDATE repair_budget SET version = ?, body = ? WHERE run_id = ? AND version = ?",
+                    (new.version, new.model_dump_json(), run_id, expected_version),
+                )
+                if updated.rowcount != 1:
+                    raise StaleWrite(f"the budget of {run_id} changed since version {spent.version}")
+            self._db.execute("COMMIT")
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
         return new
 
 

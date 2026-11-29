@@ -16,7 +16,13 @@ const TYPES = {
 
 export function serveDist() {
   const server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url ?? '/', 'http://local').pathname)
+    let path
+    try {
+      path = decodeURIComponent(new URL(request.url ?? '/', 'http://local').pathname)
+    } catch {
+      response.writeHead(400).end()
+      return
+    }
     let file = normalize(join(DIST_ROOT, path))
     if (!file.startsWith(DIST_ROOT + sep) && file !== DIST_ROOT) {
       response.writeHead(403).end()

@@ -96,9 +96,9 @@ a GLB-based one would.
 
 ## Search and sharing
 
-Every page carries a canonical URL, English/Portuguese alternates, a
-corpus-dated sitemap entry, one JSON-LD graph (`WebSite`, `BreadcrumbList`,
-`Article`, depending on the page) and its own 1200×630 social card, all built
+Every indexable page carries a canonical URL, English/Portuguese alternates, a
+sitemap entry (corpus-dated where lesson or track dates apply), one JSON-LD graph (`WebSite`, `Organization`,
+`AboutPage`, `Person`, `BreadcrumbList`, `Article`, depending on the page) and its own 1200×630 social card, all built
 from the same content collections as the page. `/llms.txt` indexes every lesson
 in both languages for agents. Formulas ship as MathML without their TeX source,
 so search snippets quote the sentence, not the markup. The contract, and the structured-data types this
@@ -252,9 +252,10 @@ edge. `scripts/bench.mjs` reports server time and wire time separately, because
 conflating them is how a benchmark starts lying:
 
 ```bash
-export BENCH_STAGING_URL=https://<your-staging-worker>.workers.dev
+# Staging has workers_dev: false by default; supply a temporary staging host when benchmarking staging.
+export BENCH_STAGING_URL="https://staging.example.com"
 pnpm bench --target staging --iter 20
-pnpm bench --target staging --self-test   # must fail; proves the gate works
+pnpm bench --target staging --self-test   # exits 0 only when every route fails the injected budget
 ```
 
 `--self-test` forces an impossible budget and requires every route to fail. A

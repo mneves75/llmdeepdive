@@ -75,7 +75,11 @@ class _Run:
         if name not in ROLE_GRANTS[role]:
             decision = Decision(False, f"{name} is not granted to the {role}")
         elif name == "run_python":
-            decision = Decision(True, "the coder's code goes to the sandbox")
+            args = tool_call.get("arguments")
+            if isinstance(args, dict) and isinstance(args.get("code"), str):
+                decision = Decision(True, "the coder's code goes to the sandbox")
+            else:
+                decision = Decision(False, "malformed tool request")
         else:
             try:
                 request = ToolRequest(run_id=f"{role}-run", operation_id=f"op-{step}", tool=name, arguments=tool_call.get("arguments"))
@@ -165,7 +169,10 @@ def run_team(task: ReportTask, models: dict, *, principal: Principal, purchases:
         except json.JSONDecodeError:
             test_problems.append("report.json is not JSON")
         else:
-            test_problems += [f"{key}: expected {expected[key]!r}, got {report.get(key)!r}" for key in expected if report.get(key) != expected[key]]
+            if not isinstance(report, dict):
+                test_problems.append("report.json must be a JSON object")
+            else:
+                test_problems += [f"{key}: expected {expected[key]!r}, got {report.get(key)!r}" for key in expected if report.get(key) != expected[key]]
 
     # 4. Reviewers: advice, in a shape with no room for permissions.
     votes: list[str] = []

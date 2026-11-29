@@ -74,6 +74,55 @@ class Drill(unittest.TestCase):
         self.assertEqual(self.labels(report), {"PO-1001": "complete", "PO-1002": "cancelled", "PO-1003": "cancelled", "PO-1004": "cancelled"})
         self.assertEqual(len(self.accounts_payable.invoices), 1)
 
+    def test_another_tenant_cannot_reuse_a_shared_batch_checkpoint(self):
+        calm = dataclasses.replace(self.chaos, provider_down_for=frozenset(), lost_reply_after_write=frozenset())
+        store = CheckpointStore(self.path)
+        self.addCleanup(store.close)
+        breaker_a = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        breaker_b = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        tenant_b = Principal(user_id="u-buyer-2", tenant_id="tenant-b", roles=frozenset({"buyer"}))
+        run_batch("shared", ["PO-1001"], model=ChaosModel(calm), store=store, service=ChaosService(self.accounts_payable, calm),
+                  breaker=breaker_a, clock=lambda: NOW, principal=BUYER)
+        report_b = run_batch("shared", ["PO-1001"], model=ChaosModel(calm), store=store, service=ChaosService(self.accounts_payable, calm),
+                             breaker=breaker_b, clock=lambda: NOW, principal=tenant_b)
+        self.assertEqual(report_b.items[0].label, "escalated")
+        self.assertIn("tenant-b", report_b.items[0].reason)
+
+    def test_po_id_path_traversal_is_refused(self):
+        with self.assertRaises(ValueError):
+            store = CheckpointStore(self.path)
+            self.addCleanup(store.close)
+            breaker = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+            run_batch("trav", ["../../supplier_messages/benign"], model=ChaosModel(self.chaos), store=store,
+                      service=ChaosService(self.accounts_payable, self.chaos), breaker=breaker, clock=lambda: NOW, principal=BUYER)
+
+    def test_long_batch_id_stays_within_run_id_limit(self):
+        calm = dataclasses.replace(self.chaos, provider_down_for=frozenset(), lost_reply_after_write=frozenset())
+        store = CheckpointStore(self.path)
+        self.addCleanup(store.close)
+        breaker = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        report = run_batch("b" * 50, ["PO-1001"], model=ChaosModel(calm), store=store,
+                           service=ChaosService(self.accounts_payable, calm), breaker=breaker, clock=lambda: NOW, principal=BUYER)
+        self.assertEqual(report.items[0].label, "complete")
+
+    def test_another_tenant_batch_never_delivers_pending_outbox_of_tenant_a(self):
+        calm = dataclasses.replace(self.chaos, provider_down_for=frozenset(), lost_reply_after_write=frozenset())
+        store = CheckpointStore(self.path)
+        self.addCleanup(store.close)
+        breaker_a = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        breaker_b = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        tenant_b = Principal(user_id="u-buyer-2", tenant_id="tenant-b", roles=frozenset({"buyer"}))
+        with self.assertRaises(SimulatedCrash):
+            run_batch("crash-a", ["PO-1001"], model=ChaosModel(calm), store=store,
+                      service=ChaosService(self.accounts_payable, calm), breaker=breaker_a,
+                      clock=lambda: NOW, principal=BUYER, crash_after="PO-1001")
+        self.assertEqual(len(store.outbox("pending", tenant_id="tenant-a")), 1)
+        run_batch("batch-b", ["PO-1001"], model=ChaosModel(calm), store=store,
+                  service=ChaosService(self.accounts_payable, calm), breaker=breaker_b,
+                  clock=lambda: NOW, principal=tenant_b)
+        self.assertEqual(len(store.outbox("pending", tenant_id="tenant-a")), 1)
+        self.assertEqual(self.accounts_payable.invoices, {})
+
 
 if __name__ == "__main__":
     unittest.main()
