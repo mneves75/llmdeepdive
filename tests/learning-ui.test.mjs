@@ -274,7 +274,9 @@ test('the lesson records completion for track pages and withdraws it', () => {
   assert.deepEqual(writes.at(-1), ['ldd:complete:en:lesson', null])
 })
 
-function searchHarness() {
+import { mountSearch } from '../src/lib/search-client.ts'
+
+async function searchHarness() {
   class FakeHTMLElement {}
   const listeners = new Map()
   const frames = []
@@ -299,12 +301,14 @@ function searchHarness() {
     }
   }
   const input = new Focusable()
+  input.value = ''
   input.addEventListener = () => {}
   const links = Array.from({ length: 8 }, () => new FakeAnchor())
   const listenerOn = (prefix) => ({ addEventListener: (type, listener) => listeners.set(`${prefix}:${type}`, listener) })
   const list = {
     ...listenerOn('list'),
     scrollTop: 100,
+    replaceChildren() {},
     getBoundingClientRect: () => ({ top: 100, bottom: 200 }),
     querySelectorAll: () => links,
     querySelector: () => links[0] ?? null,
@@ -328,7 +332,15 @@ function searchHarness() {
     '[data-search-open]': opener,
   })[selector] ?? null
 
-  execute(componentScript('src/components/Search.astro'), {
+  const prev = {
+    HTMLElement: globalThis.HTMLElement,
+    HTMLAnchorElement: globalThis.HTMLAnchorElement,
+    document: globalThis.document,
+    location: globalThis.location,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    window: globalThis.window,
+  }
+  Object.assign(globalThis, {
     HTMLElement: FakeHTMLElement,
     HTMLAnchorElement: FakeAnchor,
     document,
@@ -336,55 +348,74 @@ function searchHarness() {
     requestAnimationFrame: (callback) => frames.push(callback),
     window: { clearTimeout: () => {}, setTimeout: () => 1 },
   })
-  return { listeners, document, input, links, list, dialog, opener, frames }
+  const cleanup = () => {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete globalThis[k]
+      else globalThis[k] = v
+    }
+  }
+  mountSearch()
+  return { listeners, document, input, links, list, dialog, opener, frames, cleanup }
 }
 
-test('ArrowUp from the search input focuses the last result', () => {
-  const { listeners, document, input, links } = searchHarness()
-  document.activeElement = input
-  let prevented = false
-  listeners.get('keydown')({ key: 'ArrowUp', preventDefault: () => { prevented = true } })
+test('ArrowUp from the search input focuses the last result', async () => {
+  const { listeners, document, input, links, cleanup } = await searchHarness()
+  try {
+    document.activeElement = input
+    let prevented = false
+    listeners.get('keydown')({ key: 'ArrowUp', preventDefault: () => { prevented = true } })
 
-  assert.equal(prevented, true)
-  assert.equal(document.activeElement, links.at(-1))
+    assert.equal(prevented, true)
+    assert.equal(document.activeElement, links.at(-1))
+  } finally {
+    cleanup()
+  }
 })
 
-test('Enter in the search field moves to the first result and keeps the dialog open', () => {
-  const { listeners, document, input, links, dialog, opener } = searchHarness()
-  document.activeElement = input
-  const submit = listeners.get('form:submit')
-  assert.ok(submit, 'Enter must be handled before the dialog form can submit')
-  let prevented = false
-  submit({ preventDefault: () => { prevented = true } })
-  assert.equal(prevented, true)
-  assert.equal(dialog.closed, false)
-  assert.equal(document.activeElement, links[0])
+test('Enter in the search field moves to the first result and keeps the dialog open', async () => {
+  const { listeners, document, input, links, dialog, opener, cleanup } = await searchHarness()
+  try {
+    document.activeElement = input
+    const submit = listeners.get('form:submit')
+    assert.ok(submit, 'Enter must be handled before the dialog form can submit')
+    let prevented = false
+    submit({ preventDefault: () => { prevented = true } })
+    assert.equal(prevented, true)
+    assert.equal(dialog.closed, false)
+    assert.equal(document.activeElement, links[0])
 
-  listeners.get('close:click')()
-  assert.equal(dialog.closed, true)
-  assert.equal(document.activeElement, opener)
+    listeners.get('close:click')()
+    assert.equal(dialog.closed, true)
+    assert.equal(document.activeElement, opener)
+  } finally {
+    cleanup()
+  }
 })
 
-test('the search result title returns into view after native focus scrolling', () => {
-  const { frames, input, links, list } = searchHarness()
-  const result = links[1]
-  result.focus()
-  result.rowBounds = { top: 80, bottom: 260 }
-  result.titleBounds = { top: 88, bottom: 112 }
-  assert.equal(list.scrollTop, 100)
-  frames.shift()()
-  assert.equal(list.scrollTop, 80)
+test('the search result title returns into view after native focus scrolling', async () => {
+  const { frames, input, links, list, cleanup } = await searchHarness()
+  try {
+    const result = links[1]
+    result.focus()
+    result.rowBounds = { top: 80, bottom: 260 }
+    result.titleBounds = { top: 88, bottom: 112 }
+    assert.equal(list.scrollTop, 100)
+    frames.shift()()
+    assert.equal(list.scrollTop, 80)
 
-  result.focus()
-  result.rowBounds = { top: 180, bottom: 360 }
-  result.titleBounds = { top: 188, bottom: 212 }
-  frames.shift()()
-  assert.equal(list.scrollTop, 160)
+    result.focus()
+    result.rowBounds = { top: 180, bottom: 360 }
+    result.titleBounds = { top: 188, bottom: 212 }
+    frames.shift()()
+    assert.equal(list.scrollTop, 160)
 
-  result.focus()
-  input.focus()
-  frames.shift()()
-  assert.equal(list.scrollTop, 160)
+    result.focus()
+    input.focus()
+    frames.shift()()
+    assert.equal(list.scrollTop, 160)
+  } finally {
+    cleanup()
+  }
 })
 
 test('scroll wrappers are named focusable regions only while they overflow', () => {
