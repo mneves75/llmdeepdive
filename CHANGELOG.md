@@ -55,6 +55,10 @@ measured on the release build or against production 0.19.0 on 2026-11-29.
   - The duplicate `content:parity` step is gone, because the build already runs it.
 - **Build-time checks do less repeated work.** `content:parity` parses each lesson once, corpus lookups are memoised, and the learning-state check and bench tests run their scenarios concurrently. `gen-headers.mjs` reads each HTML file once and checks every `_headers` line against the 1,900-character ceiling and the rule count against 90.
 
+### Security
+
+- **`pnpm audit` reports no known vulnerabilities** (0.19.0 had 4 low and 4 moderate, all on build or editor paths). Astro moves from 7.3.8 to 7.4.13 (GHSA-mh32-jxcr-mh9f, GHSA-r3h5-4585-7x3w), and `@astrojs/markdown-remark` to 7.3.10. Overrides pin `katex` 0.18.10 under `rehype-katex` (GHSA-238p-pmpm-9mq7), `smol-toml` ≥ 1.8.1 and `fast-uri` ≥ 3.1.9.
+
 ### Not shipped
 
 - **Early Hints.** Only Cloudflare's Pages documentation says `_headers` `Link` preloads become a 103; the Workers Static Assets headers page does not mention Early Hints (read 2026-11-29).
