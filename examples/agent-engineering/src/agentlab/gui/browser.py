@@ -8,7 +8,6 @@ test controls the browser, the context's device scale factor and cleanup.
 from __future__ import annotations
 
 import hashlib
-import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -128,6 +127,7 @@ def download_report(page: Page, press: Callable[[], object], *, period: str, fol
     if failure is not None:
         return Outcome("failed", f"the download failed: {failure}")
     destination: Path | None = None
+    created_destination = False
     try:
         check_download_url(download.url, origin_of(page.url))
         destination = safe_destination(folder, download.suggested_filename)
@@ -141,14 +141,20 @@ def download_report(page: Page, press: Callable[[], object], *, period: str, fol
             staged = Path(staging_dir) / destination.name
             download.save_as(staged)
             rows = validate_report(staged, period=period)
-            shutil.move(str(staged), str(destination))
+            payload = staged.read_bytes()
+            try:
+                with destination.open("xb") as out:
+                    created_destination = True
+                    out.write(payload)
+            except FileExistsError as error:
+                raise ReportRejected(f"{destination.name} already exists; a download never overwrites a file") from error
     except ReportRejected as error:
-        if destination is not None:
-            destination.unlink(missing_ok=True)  # a rejected file must not look like a result later
+        if created_destination and destination is not None:
+            destination.unlink(missing_ok=True)
         trace.record("gui.download", ok=False, reason=str(error))
         return Outcome("failed", str(error))
     except BaseException:
-        if destination is not None:
+        if created_destination and destination is not None:
             destination.unlink(missing_ok=True)
         raise
     trace.record("gui.download", ok=True, file=destination.name, rows=len(rows))
