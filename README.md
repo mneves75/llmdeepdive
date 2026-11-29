@@ -253,9 +253,9 @@ conflating them is how a benchmark starts lying:
 
 ```bash
 # Staging has workers_dev: false by default; supply a temporary staging host when benchmarking staging.
-export BENCH_STAGING_URL=https://<your-staging-host>
+export BENCH_STAGING_URL="https://staging.example.com"
 pnpm bench --target staging --iter 20
-pnpm bench --target staging --self-test   # must fail; proves the gate works
+pnpm bench --target staging --self-test   # exits 0 only when every route fails the injected budget
 ```
 
 `--self-test` forces an impossible budget and requires every route to fail. A
