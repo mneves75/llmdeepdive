@@ -4,10 +4,12 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest import mock
 
 from playwright.sync_api import sync_playwright
 
 from agentlab.fixtures import load_purchases
+from agentlab.gui import browser as browser_mod
 from agentlab.gui.browser import click_point, download_report, observe, screenshot_frame
 from agentlab.gui.control import ActionBudget
 from agentlab.gui.coordinates import viewport_to_image
@@ -84,6 +86,37 @@ class Download(unittest.TestCase):
         outcome = download_report(self.page, press, period="2026-03", folder=self.folder, trace=self.trace, timeout_ms=3000)
         self.assertEqual(outcome.status, "done")
         self.assertEqual(len(outcome.rows), 4)
+
+    def test_concurrent_file_at_destination_survives_rejection_and_collision(self):
+        # Create the concurrent destination file AFTER safe_destination() passes
+        # (during staged validation), proving HTML rejection never deletes it and
+        # open("xb") catches FileExistsError without overwriting it.
+        real_validate = browser_mod.validate_report
+
+        may_target = self.folder / "report-2026-05.csv"
+
+        def race_on_may(path, *, period):
+            may_target.write_bytes(b"keep-may")
+            return real_validate(path, period=period)
+
+        with mock.patch.object(browser_mod, "validate_report", side_effect=race_on_may):
+            rejected = self.export("May", "2026-05")
+        self.assertEqual(rejected.status, "failed")
+        self.assertIn("HTML", rejected.reason)
+        self.assertEqual(may_target.read_bytes(), b"keep-may")
+
+        march_target = self.folder / "report-2026-03.csv"
+
+        def race_on_march(path, *, period):
+            rows = real_validate(path, period=period)
+            march_target.write_bytes(b"keep-march")
+            return rows
+
+        with mock.patch.object(browser_mod, "validate_report", side_effect=race_on_march):
+            collided = self.export("March", "2026-03")
+        self.assertEqual(collided.status, "failed")
+        self.assertIn("already exists", collided.reason)
+        self.assertEqual(march_target.read_bytes(), b"keep-march")
 
 
 if __name__ == "__main__":

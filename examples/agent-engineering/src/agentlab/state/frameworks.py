@@ -1,4 +1,4 @@
-"""Lesson 14.5: the track's run in LangGraph 1.2.12 and in Temporal 1.34.0.
+"""Lesson 14.5: the track's run in LangGraph 1.2.14 and in Temporal 1.34.0.
 
 Needs the ``frameworks`` dependency group; the core package never imports
 this module. LangGraph saves a checkpoint after each step of the graph and
