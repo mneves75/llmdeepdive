@@ -4,10 +4,12 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest import mock
 
 from playwright.sync_api import sync_playwright
 
 from agentlab.fixtures import load_purchases
+from agentlab.gui import browser as browser_mod
 from agentlab.gui.browser import click_point, download_report, observe, screenshot_frame
 from agentlab.gui.control import ActionBudget
 from agentlab.gui.coordinates import viewport_to_image
@@ -86,27 +88,32 @@ class Download(unittest.TestCase):
         self.assertEqual(len(outcome.rows), 4)
 
     def test_concurrent_file_at_destination_survives_rejection_and_collision(self):
-        # A file created concurrently at the destination during staging must not be
-        # deleted when the download is rejected or overwritten when it succeeds.
+        # Create the concurrent destination file AFTER safe_destination() passes
+        # (during staged validation), proving HTML rejection never deletes it and
+        # open("xb") catches FileExistsError without overwriting it.
+        real_validate = browser_mod.validate_report
+
         may_target = self.folder / "report-2026-05.csv"
-        may_btn = self.page.get_by_role("button", name="Download May 2026 CSV", exact=True)
 
-        def click_may_and_race():
-            may_btn.click()
+        def race_on_may(path, *, period):
             may_target.write_bytes(b"keep-may")
+            return real_validate(path, period=period)
 
-        rejected = download_report(self.page, click_may_and_race, period="2026-05", folder=self.folder, trace=self.trace, timeout_ms=3000)
+        with mock.patch.object(browser_mod, "validate_report", side_effect=race_on_may):
+            rejected = self.export("May", "2026-05")
         self.assertEqual(rejected.status, "failed")
+        self.assertIn("HTML", rejected.reason)
         self.assertEqual(may_target.read_bytes(), b"keep-may")
 
         march_target = self.folder / "report-2026-03.csv"
-        march_btn = self.page.get_by_role("button", name="Download March 2026 CSV", exact=True)
 
-        def click_march_and_race():
-            march_btn.click()
+        def race_on_march(path, *, period):
+            rows = real_validate(path, period=period)
             march_target.write_bytes(b"keep-march")
+            return rows
 
-        collided = download_report(self.page, click_march_and_race, period="2026-03", folder=self.folder, trace=self.trace, timeout_ms=3000)
+        with mock.patch.object(browser_mod, "validate_report", side_effect=race_on_march):
+            collided = self.export("March", "2026-03")
         self.assertEqual(collided.status, "failed")
         self.assertIn("already exists", collided.reason)
         self.assertEqual(march_target.read_bytes(), b"keep-march")
