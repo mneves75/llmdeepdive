@@ -62,7 +62,7 @@ def vendor_files(root):
             if not path.is_file():
                 raise BuildError(f'vendor/{entry["output"]} is missing; run scripts/fetch_vendor.py')
             data = path.read_bytes()
-            if hashlib.sha256(data).hexdigest() != entry['sha256']:
+            if len(data) != entry['bytes'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
                 raise BuildError(f'vendor/{entry["output"]} does not match vendor/lock.json; run scripts/fetch_vendor.py')
             if entry['embed'] == 'notice':
                 notices.append((path.name, data.decode('utf-8')))

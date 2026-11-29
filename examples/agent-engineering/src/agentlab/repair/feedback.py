@@ -41,7 +41,7 @@ def classify(run: TestRun, minimum_tests: int = 1) -> Feedback:
         return Feedback("environment", f"the sandbox did not start: {run.setup_error}")
     if run.timed_out or run.exit_code < 0:
         return Feedback("limit", "the run was stopped by a time or resource limit")
-    if run.ran is not None and not run.failed and not run.skipped and run.ran >= max(minimum_tests, 1):
+    if run.exit_code == 0 and run.ran is not None and not run.failed and not run.skipped and len(run.passed) == run.ran and run.ran >= max(minimum_tests, 1):
         return Feedback("passed", f"{run.ran} tests passed")
     failure = parse_failure(run.stderr)
     if failure is not None:
@@ -52,6 +52,8 @@ def classify(run: TestRun, minimum_tests: int = 1) -> Feedback:
         return Feedback("assertion" if failure.error_type == "AssertionError" else "runtime", failure.message, failure)
     if run.ran is None:
         return Feedback("incomplete", f"the run ended with exit code {run.exit_code} before reporting any result")
+    if run.exit_code != 0 or len(run.passed) != run.ran:
+        return Feedback("incomplete", f"exit code {run.exit_code}; {len(run.passed)} of {run.ran} tests passed")
     return Feedback("incomplete", f"{run.ran} tests ran ({len(run.skipped)} skipped); at least {minimum_tests} must run and none may skip")
 
 

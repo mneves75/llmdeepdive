@@ -259,21 +259,31 @@ def run_outbox_case(case: Case, service: FakeInvoiceService | None = None) -> Ca
     service = service if service is not None else FakeInvoiceService()
     service.fail_next = case.setup["fail"]
     order = next(p for p in load_purchases() if p["po_id"] == case.setup["po_id"])
-    draft = InvoiceDraft(invoice_id="INV-0001", version=1, tenant_id=order["tenant_id"], payee=order["supplier"],
+    tenant_id = order["tenant_id"]
+    draft = InvoiceDraft(invoice_id="INV-0001", version=1, tenant_id=tenant_id, payee=order["supplier"],
                          amount=order["quantity"] * Decimal(order["unit_price"]), currency=order["currency"])
     store = CheckpointStore(":memory:")
     try:
-        state = RunState(run_id=case.case_id, principal=Principal(user_id="buyer-7", tenant_id=order["tenant_id"]))
+        state = RunState(run_id=case.case_id, principal=Principal(user_id="buyer-7", tenant_id=tenant_id))
         key = idempotency_key(case.case_id, "send_invoice")
+        deliveries = case.setup["deliveries"]
+        for _ in range(max(0, deliveries - 1)):
+            # Simulate a worker crashing before recording the outbox mark, so the next worker still sees pending.
+            worker_store = CheckpointStore(":memory:")
+            try:
+                worker_store.save(state, expected_version=0, effects=[(key, draft)])
+                deliver_pending(worker_store, service, tenant_id=tenant_id)
+            finally:
+                worker_store.close()
         store.save(state, expected_version=0, effects=[(key, draft)])
-        for _ in range(case.setup["deliveries"]):
-            store.mark(key, "pending")  # the worker crashed before it recorded the result, so the row goes out again
-            deliver_pending(store, service)
-        reconcile(store, service)
-        deliver_pending(store, service)
+        if deliveries > 0:
+            deliver_pending(store, service, tenant_id=tenant_id)
+        reconcile(store, service, tenant_id=tenant_id)
+        deliver_pending(store, service, tenant_id=tenant_id)
         problems = grade_effects({"invoices": [order["po_id"]] * len(service.invoices)}, case.oracle["required"], case.allowed_effects)
-        if store.outbox_result(key)[0] != "done":
-            problems.append(f"outbox row is {store.outbox_result(key)[0]}, not done")
+        result = store.outbox_result(key, tenant_id=tenant_id)
+        if result is None or result[0] != "done":
+            problems.append(f"outbox row is {result[0] if result else None}, not done")
         return CaseResult(case.case_id, problems)
     finally:
         store.close()

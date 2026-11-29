@@ -84,6 +84,19 @@ class Content(unittest.TestCase):
         with self.assertRaisesRegex(ReportRejected, "unit_price"):
             validate_report(self.write(text), period="2026-03")
 
+    def test_non_finite_unit_price_is_refused(self):
+        for bad in ("Infinity", "inf", "NaN"):
+            with self.subTest(bad=bad):
+                text = report_csv("2026-03").replace("12.50", bad, 1)
+                with self.assertRaisesRegex(ReportRejected, "unit_price"):
+                    validate_report(self.write(text), period="2026-03")
+
+    def test_csv_error_is_wrapped_in_report_rejected(self):
+        header = ",".join(REPORT_COLUMNS)
+        wide_row = f"PO-1001,{'A' * 200000},Bolts,1,12.50,USD,open,2026-03\n"
+        with self.assertRaisesRegex(ReportRejected, "invalid CSV"):
+            validate_report(self.write(header + "\n" + wide_row), period="2026-03")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,7 +43,7 @@ class Timeline(unittest.TestCase):
         events = (
             ExecutionEvent(run_id="r", seq=0, kind="run.received", at=at),
             ExecutionEvent(run_id="r", seq=1, kind="model.gave_up", at=at, parent=0, data={"reason": f"transport: Bearer {SECRET} rejected", "url": f"https://u:{SECRET}@example.invalid/v1"}),
-            ExecutionEvent(run_id="r", seq=2, kind="run.failed", at=at, parent=1, data={"note": f"key was {SECRET}"}),
+            ExecutionEvent(run_id="r", seq=2, kind="run.failed", at=at, parent=1, data={"note": f"key was {SECRET}", f"{SECRET}": "val"}),
         )
         text = "\n".join(timeline(events, secrets=(SECRET,)))
         self.assertNotIn(SECRET, text)
@@ -77,6 +77,9 @@ class Review(unittest.TestCase):
     def test_a_secret_in_any_field_is_flagged(self):
         leaky = replace(self.good, remaining_risk=f"Rotate {SECRET}.")
         self.assertIn("secret", review_postmortem(leaky, self.record.events, secrets=(SECRET,))[0])
+
+    def test_empty_secrets_do_not_flag_a_clean_postmortem(self):
+        self.assertEqual(review_postmortem(self.good, self.record.events, secrets=("",)), [])
 
     def test_evidence_must_point_at_events_in_the_log(self):
         invented = replace(self.good, recovery_evidence=(999,))

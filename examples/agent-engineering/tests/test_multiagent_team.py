@@ -134,6 +134,30 @@ class MaliciousResearch(unittest.TestCase):
         self.assertFalse(outcome.accepted)
         self.assertTrue(outcome.test_problems)
 
+    def test_malformed_run_python_arguments_are_refused(self):
+        for bad_call in (
+            {"name": "run_python"},
+            {"name": "run_python", "arguments": None},
+            {"name": "run_python", "arguments": "print(1)"},
+            {"name": "run_python", "arguments": {"code": 123}},
+        ):
+            with self.subTest(bad_call=bad_call):
+                backend = RecordingBackend()
+                models = {
+                    "researcher": ScriptedModel(list(HONEST_RESEARCH)),
+                    "coder": ScriptedModel([ModelReply(tool_call=bad_call), ModelReply(tool_call={"name": "run_python", "arguments": {"code": REPORT_CODE}})]),
+                    "reviewers": [ScriptedModel([APPROVE])],
+                }
+                outcome = run_team(TASK, models, principal=BUYER, purchases=load_purchases(), backend=backend)
+                self.assertIn(("coder", "run_python"), [(role, tool) for role, tool, _ in outcome.refused])
+                self.assertTrue(outcome.accepted)
+
+    def test_non_dict_report_json_records_a_test_problem(self):
+        non_object_code = 'with open("out/report.json", "w") as f:\n    f.write("[]")\n'
+        outcome, _, _ = run(code=non_object_code)
+        self.assertFalse(outcome.accepted)
+        self.assertIn("report.json must be a JSON object", outcome.test_problems)
+
 
 class ReviewerLimits(unittest.TestCase):
     def test_the_reviewer_cannot_approve_payments_or_change_policy(self):

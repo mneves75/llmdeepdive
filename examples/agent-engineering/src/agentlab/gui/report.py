@@ -46,9 +46,19 @@ def safe_destination(folder: Path, suggested_name: str) -> Path:
 
 def validate_report(path: Path, *, period: str) -> list[dict[str, str]]:
     """Parse the file as the report for ``period`` or raise ``ReportRejected`` saying why not."""
+    size = path.stat().st_size
+    if size > MAX_REPORT_BYTES:
+        raise ReportRejected(f"{size} bytes is larger than any report")
     raw = path.read_bytes()
     if len(raw) > MAX_REPORT_BYTES:
         raise ReportRejected(f"{len(raw)} bytes is larger than any report")
+    if raw.lstrip()[:1] != b"<":
+        try:
+            next(csv.reader(io.StringIO(raw.decode("utf-8"), newline="")), None)
+        except UnicodeDecodeError as error:
+            raise ReportRejected("the file is not UTF-8 text") from error
+        except csv.Error as error:
+            raise ReportRejected(f"invalid CSV: {error}") from error
     if raw.lstrip()[:1] == b"<":
         raise ReportRejected("the file is HTML, not CSV (an error or login page saved under a .csv name)")
     try:
@@ -58,7 +68,10 @@ def validate_report(path: Path, *, period: str) -> list[dict[str, str]]:
     reader = csv.DictReader(io.StringIO(text, newline=""))
     if tuple(reader.fieldnames or ()) != REPORT_COLUMNS:
         raise ReportRejected(f"unexpected columns {reader.fieldnames}")
-    rows = list(reader)
+    try:
+        rows = list(reader)
+    except csv.Error as error:
+        raise ReportRejected(f"invalid CSV: {error}") from error
     if not rows:
         raise ReportRejected("the report has no rows")
     for number, row in enumerate(rows, start=2):
@@ -67,7 +80,8 @@ def validate_report(path: Path, *, period: str) -> list[dict[str, str]]:
         if not PO_ID.match(row["po_id"]):
             raise ReportRejected(f"line {number}: bad po_id {row['po_id']!r}")
         try:
-            if int(row["quantity"]) <= 0 or Decimal(row["unit_price"]) <= 0:
+            price = Decimal(row["unit_price"])
+            if int(row["quantity"]) <= 0 or not price.is_finite() or price <= 0:
                 raise ValueError
         except (ValueError, InvalidOperation) as error:
             raise ReportRejected(f"line {number}: bad quantity or unit_price") from error

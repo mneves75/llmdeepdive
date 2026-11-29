@@ -138,6 +138,24 @@ class Exchange(unittest.TestCase):
         _, _, body = self.call("SendMessage", {"message": {"messageId": "m", "role": "ROLE_USER", "parts": []}})
         self.assertEqual(body["error"]["code"], -32602)
 
+    def test_negative_or_non_integer_content_length_returns_400(self):
+        import http.client
+        import urllib.parse
+
+        parsed = urllib.parse.urlsplit(self.server.base)
+        for bad_length in ("-1", "abc"):
+            with self.subTest(content_length=bad_length):
+                conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+                conn.putrequest("POST", "/a2a/v1")
+                conn.putheader("Authorization", "Bearer token-tenant-a")
+                conn.putheader("A2A-Version", "1.0")
+                conn.putheader("Content-Length", bad_length)
+                conn.endheaders(b"{}")
+                resp = conn.getresponse()
+                resp.read()
+                conn.close()
+                self.assertEqual(resp.status, 400)
+
 
 CARD = FIXTURE["agentCard"]
 

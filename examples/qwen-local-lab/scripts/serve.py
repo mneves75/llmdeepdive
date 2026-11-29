@@ -41,7 +41,8 @@ class Handler(SimpleHTTPRequestHandler):
                     if not self._is_within_root(index_path, root):
                         self.send_error(403, 'Forbidden')
                         return None
-                    break
+                    if index_path.is_file():
+                        break
         return super().send_head()
 
     def end_headers(self):

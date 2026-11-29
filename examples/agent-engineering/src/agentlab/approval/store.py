@@ -162,7 +162,7 @@ class ApprovalStore:
                 return Outcome(False, status, check.reason)
             self._move(approval_id, "approved", "consumed", now)
             self._db.execute(
-                "INSERT INTO outbox (idempotency_key, run_id, payload, status) VALUES (?, ?, ?, 'pending')",
-                (request.operation_id, run_id, draft.model_dump_json()),
+                "INSERT INTO outbox (idempotency_key, run_id, tenant_id, payload, status) VALUES (?, ?, ?, ?, 'pending')",
+                (request.operation_id, run_id, draft.tenant_id, draft.model_dump_json()),
             )
             return Outcome(True, "consumed", "effect queued in the outbox")

@@ -50,7 +50,7 @@ citations:
     authors: "LangChain"
     year: 2026
     url: "https://docs.langchain.com/oss/python/langgraph/persistence"
-updated: "2026-11-26"
+updated: "2026-11-29"
 ---
 
 A worker process (a running copy of the program that executes tasks) is running the purchasing assistant on PO-1001. It has checked the invoice, so the run's status is `checked`. Then a deploy (releasing a new version of the software) restarts the worker. When the new process starts, what does it know about run-1? If the answer is "whatever was in the old process's memory", it knows nothing. It will start the run again from `received`, and nothing will tell it that the check already happened. This lesson makes the state survive the restart. Then it handles the harder case: two workers that both think they own the run.
@@ -75,15 +75,25 @@ Two fields exist because of storage. A *schema* is the agreed list of fields and
 
 ```python
 # file: examples/agent-engineering/src/agentlab/state/checkpoints.py
-    def load(self, run_id: str) -> RunState | None:
+    def load(self, run_id: str, tenant_id: str | None = None) -> RunState | None:
         """The last committed state, or None. An unknown schema raises instead of being guessed."""
-        row = self._db.execute("SELECT body FROM run_state WHERE run_id = ?", (run_id,)).fetchone()
+        if tenant_id is None:
+            row = self._db.execute("SELECT tenant_id, body FROM run_state WHERE run_id = ?", (run_id,)).fetchone()
+        else:
+            row = self._db.execute(
+                "SELECT tenant_id, body FROM run_state WHERE run_id = ? AND tenant_id = ?",
+                (run_id, tenant_id),
+            ).fetchone()
         if row is None:
             return None
+        row_tenant, body = row
         try:
-            return RunState.model_validate_json(row[0])
+            state = RunState.model_validate_json(body)
         except ValidationError as error:
             raise ValueError(f"stored state for {run_id} does not match schema version 1") from error
+        if state.principal.tenant_id != row_tenant or (tenant_id is not None and state.principal.tenant_id != tenant_id):
+            raise PermissionError(f"stored tenant mismatch for {run_id}")
+        return state
 ```
 
 The other field, `version`, counts committed writes. It is the key to the last two sections.
@@ -97,24 +107,30 @@ The store opens its connection with `isolation_level=None`, which tells Python's
 ```python
 # file: examples/agent-engineering/src/agentlab/state/checkpoints.py
         new = RunState.model_validate({**state.model_dump(), "version": expected_version + 1})
+        tenant_id = new.principal.tenant_id
         self._db.execute("BEGIN IMMEDIATE")
         try:
             if expected_version == 0:
                 cursor = self._db.execute(
-                    "INSERT INTO run_state (run_id, version, body) VALUES (?, 1, ?) ON CONFLICT (run_id) DO NOTHING",
-                    (new.run_id, new.model_dump_json()),
+                    "INSERT INTO run_state (run_id, tenant_id, version, body) VALUES (?, ?, 1, ?) ON CONFLICT (run_id) DO NOTHING",
+                    (new.run_id, tenant_id, new.model_dump_json()),
                 )
             else:
                 cursor = self._db.execute(
-                    "UPDATE run_state SET version = ?, body = ? WHERE run_id = ? AND version = ?",
-                    (new.version, new.model_dump_json(), new.run_id, expected_version),
+                    "UPDATE run_state SET version = ?, body = ? WHERE run_id = ? AND tenant_id = ? AND version = ?",
+                    (new.version, new.model_dump_json(), new.run_id, tenant_id, expected_version),
                 )
             if cursor.rowcount != 1:
+                existing = self._db.execute("SELECT tenant_id FROM run_state WHERE run_id = ?", (new.run_id,)).fetchone()
+                if existing is not None and existing[0] != tenant_id:
+                    raise PermissionError(f"{new.run_id} belongs to another tenant")
                 raise StaleWrite(f"{new.run_id} is no longer at version {expected_version}")
             for key, draft in effects:
+                if draft.tenant_id != tenant_id:
+                    raise PermissionError(f"{key} belongs to {draft.tenant_id}, expected {tenant_id}")
                 self._db.execute(
-                    "INSERT INTO outbox (idempotency_key, run_id, payload, status) VALUES (?, ?, ?, 'pending')",
-                    (key, new.run_id, draft.model_dump_json()),
+                    "INSERT INTO outbox (idempotency_key, run_id, tenant_id, payload, status) VALUES (?, ?, ?, ?, 'pending')",
+                    (key, new.run_id, tenant_id, draft.model_dump_json()),
                 )
             self._db.execute("COMMIT")
         except BaseException:

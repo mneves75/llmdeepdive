@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from agentlab.domain import InvoiceDraft
-from agentlab.state.checkpoints import CheckpointStore
+from agentlab.state.checkpoints import CheckpointStore, StaleWrite
 
 
 def idempotency_key(run_id: str, operation: str) -> str:
@@ -56,22 +56,30 @@ class FakeInvoiceService:
         return self.invoices.get(key)
 
 
-def deliver_pending(store: CheckpointStore, service: InvoiceService) -> None:
+def _mark_if_current(store: CheckpointStore, key: str, status: str, result: str | None = None, *,
+                     tenant_id: str | None = None, expected_status: str) -> None:
+    try:
+        store.mark(key, status, result, tenant_id=tenant_id, expected_status=expected_status)
+    except StaleWrite:
+        pass  # another worker already moved this row
+
+
+def deliver_pending(store: CheckpointStore, service: InvoiceService, tenant_id: str | None = None) -> None:
     """Send every pending effect once; record the result or the uncertainty."""
-    for key, draft in store.outbox("pending"):
+    for key, draft in store.outbox("pending", tenant_id=tenant_id):
         try:
             number = service.create(key, draft)
         except OutcomeUnknown:
-            store.mark(key, "reconciling")
+            _mark_if_current(store, key, "reconciling", tenant_id=tenant_id, expected_status="pending")
             continue
-        store.mark(key, "done", number)
+        _mark_if_current(store, key, "done", number, tenant_id=tenant_id, expected_status="pending")
 
 
-def reconcile(store: CheckpointStore, service: InvoiceService) -> None:
+def reconcile(store: CheckpointStore, service: InvoiceService, tenant_id: str | None = None) -> None:
     """Resolve each uncertain effect by asking the service what it recorded."""
-    for key, _draft in store.outbox("reconciling"):
+    for key, _draft in store.outbox("reconciling", tenant_id=tenant_id):
         number = service.find(key)
         if number is None:
-            store.mark(key, "pending")  # it never happened: safe to send again
+            _mark_if_current(store, key, "pending", tenant_id=tenant_id, expected_status="reconciling")  # it never happened: safe to send again
         else:
-            store.mark(key, "done", number)
+            _mark_if_current(store, key, "done", number, tenant_id=tenant_id, expected_status="reconciling")

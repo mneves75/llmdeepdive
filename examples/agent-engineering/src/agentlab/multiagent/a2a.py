@@ -150,7 +150,7 @@ class RecordsAgent:
     def __init__(self, base_url: str, tokens: dict[str, Principal]) -> None:
         self.base_url = base_url
         self._tokens = tokens
-        self._tasks: dict[str, tuple[str, dict]] = {}  # task id -> (owner, task)
+        self._tasks: dict[str, tuple[tuple[str, str], dict]] = {}  # task id -> (owner, task)
         self._ids = itertools.count(1)
 
     def card(self) -> dict:
@@ -184,7 +184,7 @@ class RecordsAgent:
 
     def handle(self, body: str, *, version: str | None, principal: Principal) -> list[str]:
         """One JSON-RPC request in, its response out. The HTTP layer has already authenticated it."""
-        owner = f"{principal.tenant_id}/{principal.user_id}"
+        owner = (principal.tenant_id, principal.user_id)
         operations = {
             "SendMessage": lambda params: self._send(params, principal, owner),
             "GetTask": lambda params: self._owned(params, owner),
@@ -195,7 +195,7 @@ class RecordsAgent:
             dispatcher.method(name, lambda params, _id, _emit, name=name: _run(name, params, version, operations))
         return dispatcher.handle(body)
 
-    def _send(self, params: dict, principal: Principal, owner: str) -> dict:
+    def _send(self, params: dict, principal: Principal, owner: tuple[str, str]) -> dict:
         try:
             request = SendMessageRequest.model_validate(params)
         except ValidationError as error:
@@ -230,14 +230,14 @@ class RecordsAgent:
             "artifacts": [{"artifactId": "artifact-1", "name": "purchase-order", "parts": [{"data": data, "mediaType": "application/json"}]}],
         }
 
-    def _owned(self, params: dict, owner: str) -> dict:
+    def _owned(self, params: dict, owner: tuple[str, str]) -> dict:
         task_id = params.get("id")
         entry = self._tasks.get(task_id) if isinstance(task_id, str) else None
         if entry is None or entry[0] != owner:
             raise RpcError(TASK_NOT_FOUND, "Task not found")  # never reveal another caller's task
         return entry[1]
 
-    def _cancel(self, params: dict, owner: str) -> dict:
+    def _cancel(self, params: dict, owner: tuple[str, str]) -> dict:
         task = self._owned(params, owner)
         if task["status"]["state"] in TERMINAL:
             raise RpcError(TASK_NOT_CANCELABLE, "Task cannot be canceled")
@@ -273,7 +273,12 @@ class _Handler(BaseHTTPRequestHandler):
         principal = self.agent.authenticate(self.headers.get("Authorization"))
         if principal is None:
             return self._send(401, b"", extra={"WWW-Authenticate": 'Bearer realm="a2a"'})
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._send(400, b"")
+        if length < 0:
+            return self._send(400, b"")
         if length > MAX_BODY:
             return self._send(413, b"")
         body = self.rfile.read(length).decode("utf-8", errors="replace")
@@ -349,9 +354,26 @@ def parse_send_result(result: dict) -> dict:
     return result[present[0]]
 
 
+def _check_http_url(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ValueError(f"unsupported URL {url!r}: expected http or https")
+    return url
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if fp is not None:
+            fp.close()
+        raise urllib.error.HTTPError(req.full_url, code, f"redirect refused ({msg})", headers, None)
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler)
+
+
 class A2AClient:
     def __init__(self, base_url: str, token: str, timeout_s: float = 5.0) -> None:
-        self.base_url = base_url.rstrip("/")
+        self.base_url = _check_http_url(base_url.rstrip("/"))
         self.__token = token
         self.timeout_s = timeout_s
         self.endpoint: str | None = None
@@ -361,21 +383,23 @@ class A2AClient:
         return f"A2AClient({self.base_url!r})"  # never the token
 
     def discover(self) -> dict:
-        with urllib.request.urlopen(self.base_url + WELL_KNOWN, timeout=self.timeout_s) as response:  # noqa: S310 - test-local URL
+        with _NO_REDIRECT_OPENER.open(self.base_url + WELL_KNOWN, timeout=self.timeout_s) as response:  # noqa: S310 - test-local URL
             card = json.loads(response.read(MAX_BODY))
-        self.endpoint = choose_interface(card, origin=self.base_url)["url"]
+        self.endpoint = _check_http_url(choose_interface(card, origin=self.base_url)["url"])
         return card
 
     def _call(self, method: str, params: dict) -> dict:
         if self.endpoint is None:
             raise IncompatibleAgent("call discover() first")
+        endpoint = _check_http_url(self.endpoint)
         request_id = next(self._ids)
         body = json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}).encode()
         headers = {"Content-Type": "application/json", "A2A-Version": PROTOCOL_VERSION, "Authorization": f"Bearer {self.__token}"}
         try:
-            with urllib.request.urlopen(urllib.request.Request(self.endpoint, data=body, headers=headers), timeout=self.timeout_s) as response:  # noqa: S310
+            with _NO_REDIRECT_OPENER.open(urllib.request.Request(endpoint, data=body, headers=headers), timeout=self.timeout_s) as response:  # noqa: S310
                 reply = json.loads(response.read(MAX_BODY))
         except urllib.error.HTTPError as error:
+            error.close()
             raise A2AError(error.code, "HTTP error") from None
         if reply.get("id") != request_id:
             raise A2AError(INVALID_AGENT_RESPONSE, "response id does not match the request")

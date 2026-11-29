@@ -76,7 +76,7 @@ export function countComplete(storage: ReadableStorage, locale: ProgressLocale, 
 
 /** "{n} of {m}" → "3 of 110". Unknown slots stay as written. */
 export function fillTemplate(template: string, values: Readonly<Record<string, number | string>>): string {
-  return template.replace(/\{([a-z]+)\}/gu, (slot, name: string) => (name in values ? String(values[name]) : slot))
+  return template.replace(/\{([a-z]+)\}/gu, (slot, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : slot))
 }
 
 export interface EnumerableStorage extends ReadableStorage {

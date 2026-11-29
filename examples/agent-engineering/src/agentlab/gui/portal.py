@@ -188,8 +188,16 @@ class _PortalHandler(BaseHTTPRequestHandler):
         if urllib.parse.urlsplit(self.path).path != "/login":
             self.send(404, "<!doctype html><title>Not found</title><p>Not found.</p>")
             return
-        length = min(int(self.headers.get("Content-Length") or 0), 4096)
-        form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8"))
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self.send(400, "<!doctype html><title>Bad request</title><p>Bad Content-Length.</p>")
+            return
+        if length < 0:
+            self.send(400, "<!doctype html><title>Bad request</title><p>Bad Content-Length.</p>")
+            return
+        length = min(length, 4096)
+        form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"))
         given = {field: form.get(field, [""])[0].encode() for field in ("username", "password")}
         if not all(secrets.compare_digest(given[field], ACCOUNT[field].encode()) for field in given):
             self.login_page(401, "Wrong username or password.")

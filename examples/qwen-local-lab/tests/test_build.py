@@ -73,7 +73,7 @@ class BuildTest(unittest.TestCase):
         for name, (_, data) in files.items():
             (self.root / 'vendor' / name).write_bytes(data)
         lock = {'packages': [{'name': 'fixture', 'version': '1.0.0', 'files': [
-            {'output': name, 'embed': embed, 'sha256': hashlib.sha256(data).hexdigest()}
+            {'output': name, 'embed': embed, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
             for name, (embed, data) in files.items()]}]}
         (self.root / 'vendor/lock.json').write_text(json.dumps(lock))
 
@@ -106,6 +106,11 @@ class BuildTest(unittest.TestCase):
         (self.root / 'vendor/engine.js').write_bytes(b'tampered')
         with self.assertRaisesRegex(build.BuildError, r'vendor/engine.js does not match .*run scripts/fetch_vendor.py'):
             build.build(self.root)
+        lock = json.loads((self.root / 'vendor/lock.json').read_text())
+        lock['packages'][0]['files'][0]['sha256'] = hashlib.sha256(b'tampered').hexdigest()
+        (self.root / 'vendor/lock.json').write_text(json.dumps(lock))
+        with self.assertRaisesRegex(build.BuildError, r'vendor/engine.js does not match .*run scripts/fetch_vendor.py'):
+            build.build(self.root)
         (self.root / 'vendor/engine.js').unlink()
         with self.assertRaisesRegex(build.BuildError, r'vendor/engine.js is missing; run scripts/fetch_vendor.py'):
             build.build(self.root)
@@ -115,6 +120,7 @@ class BuildTest(unittest.TestCase):
         notice = b'MIT License </SCRIPT><script>alert(1)</script>\n'
         (self.root / 'vendor/engine-LICENSE.txt').write_bytes(notice)
         lock = json.loads((self.root / 'vendor/lock.json').read_text())
+        lock['packages'][0]['files'][1]['bytes'] = len(notice)
         lock['packages'][0]['files'][1]['sha256'] = hashlib.sha256(notice).hexdigest()
         (self.root / 'vendor/lock.json').write_text(json.dumps(lock))
         build.build(self.root)
@@ -136,12 +142,16 @@ class BuildTest(unittest.TestCase):
         sub = self.root / 'dist/sub'
         sub.mkdir()
         (sub / 'index.html').symlink_to(outside)
+        sub2 = self.root / 'dist/sub2'
+        sub2.mkdir()
+        (sub2 / 'index.html').mkdir()
+        (sub2 / 'index.htm').symlink_to(outside)
         handler = partial(serve.Handler, directory=str(self.root / 'dist'), headers=serve.read_headers(self.root / 'dist/_headers'))
         server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for path in ('/escape.txt', '/sub/'):
+            for path in ('/escape.txt', '/sub/', '/sub2/'):
                 conn = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
                 conn.request('GET', path)
                 resp = conn.getresponse()

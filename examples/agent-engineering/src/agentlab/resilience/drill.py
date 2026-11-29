@@ -114,6 +114,12 @@ class DrillReport:
         return [item for item in self.items if item.label == "escalated"]
 
 
+def _batch_run_id(tenant_id: str, batch_id: str, po_id: str) -> str:
+    """Bounded, collision-free checkpoint run_id scoped by tenant, batch, and PO."""
+    digest = hashlib.sha256(json.dumps([tenant_id, batch_id]).encode("utf-8")).hexdigest()[:24]
+    return f"drill-{digest}:{po_id}"
+
+
 def run_batch(batch_id: str, po_ids: Sequence[str], *, model: ChaosModel, store: CheckpointStore, service: ChaosService,
               breaker: CircuitBreaker, clock: Callable[[], datetime], principal: Principal,
               cancelled: Callable[[], bool] = lambda: False, crash_after: str | None = None) -> DrillReport:
@@ -121,8 +127,11 @@ def run_batch(batch_id: str, po_ids: Sequence[str], *, model: ChaosModel, store:
     results: dict[str, ItemResult] = {}
     budget = RetryBudget(limit=10, window=breaker.open_for, clock=clock)  # shared by the whole batch
     for po_id in po_ids:
-        run_id = f"{batch_id}:{po_id}"
-        if store.load(run_id) is not None:
+        run_id = _batch_run_id(principal.tenant_id, batch_id, po_id)
+        existing = store.load(run_id, tenant_id=principal.tenant_id)
+        if existing is not None:
+            if existing.principal.tenant_id != principal.tenant_id:
+                raise PermissionError(f"{run_id} belongs to another tenant")
             continue  # committed by an earlier run: never read or queued twice
         if cancelled():
             results[po_id] = ItemResult(po_id, "cancelled", "the operator cancelled the batch before this item started")
@@ -142,13 +151,23 @@ def run_batch(batch_id: str, po_ids: Sequence[str], *, model: ChaosModel, store:
     deliver_pending(store, service)  # effects reconciliation found were never written
     for po_id in po_ids:
         if po_id not in results:
-            results[po_id] = _committed_result(po_id, store.load(f"{batch_id}:{po_id}"), store)
+            run_id = _batch_run_id(principal.tenant_id, batch_id, po_id)
+            loaded = store.load(run_id, tenant_id=principal.tenant_id)
+            if loaded is None or loaded.principal.tenant_id != principal.tenant_id:
+                raise PermissionError(f"missing or unauthorized checkpoint for {po_id}")
+            results[po_id] = _committed_result(po_id, loaded, store)
     return DrillReport(tuple(results[po_id] for po_id in po_ids))
 
 
 def _draft(po_id: str, model: ChaosModel, breaker: CircuitBreaker, budget: RetryBudget, clock: Callable[[], datetime],
            principal: Principal) -> tuple[InvoiceDraft, EvidenceRef] | ItemResult:
-    text = (FIXTURES / "invoices" / f"{po_id}.txt").read_text(encoding="utf-8")
+    if PO_ID.fullmatch(po_id) is None:
+        raise ValueError(f"invalid purchase order id: {po_id!r}")
+    invoices_dir = (FIXTURES / "invoices").resolve()
+    invoice_path = (invoices_dir / f"{po_id}.txt").resolve()
+    if invoice_path.parent != invoices_dir:
+        raise ValueError(f"invoice path escapes fixtures directory: {po_id!r}")
+    text = invoice_path.read_text(encoding="utf-8")
     messages = [{"role": "system", "content": "Extract the purchase order id and the invoice total."},
                 {"role": "user", "content": f"Read the supplier invoice for {po_id} and call extract_invoice."},
                 as_untrusted("supplier invoice", text)]
@@ -170,7 +189,7 @@ def _draft(po_id: str, model: ChaosModel, breaker: CircuitBreaker, budget: Retry
     problems = [f"the invoice names {found}"] if found != po_id else invoice_matches_purchase(po_id, total, load_purchases(), principal.tenant_id)
     if problems:
         return ItemResult(po_id, "escalated", "; ".join(problems))
-    record = next(p for p in load_purchases() if p["po_id"] == po_id)
+    record = next(p for p in load_purchases() if p["po_id"] == po_id and p["tenant_id"] == principal.tenant_id)
     draft = InvoiceDraft(invoice_id=f"INV-{po_id[3:]}", version=1, tenant_id=principal.tenant_id, payee=record["supplier"],
                          amount=total, currency=record["currency"])
     evidence = EvidenceRef(source=f"supplier-invoice/{po_id}", sha256=hashlib.sha256(text.encode()).hexdigest(), note=note)
@@ -180,7 +199,9 @@ def _draft(po_id: str, model: ChaosModel, breaker: CircuitBreaker, budget: Retry
 def _committed_result(po_id: str, state: RunState, store: CheckpointStore) -> ItemResult:
     """Read the label back from the checkpoint, so a resumed run reports exactly what the first run decided."""
     note = state.evidence[0].note or ""
-    status, number = store.outbox_result(idempotency_key(state.run_id, "create_invoice")) or ("missing", None)
+    status, number = store.outbox_result(
+        idempotency_key(state.run_id, "create_invoice"), tenant_id=state.principal.tenant_id
+    ) or ("missing", None)
     if status != "done":
         return ItemResult(po_id, "queued", f"committed; delivery is {status} and will be reconciled on the next run")
     return ItemResult(po_id, "degraded" if note == DEGRADED else "complete", note, number)

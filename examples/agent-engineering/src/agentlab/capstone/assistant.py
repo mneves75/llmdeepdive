@@ -330,16 +330,16 @@ def run_case(
                     approvals.revoke(approval_id, clock())
                     last = log("approval.revoked", parent=asked, by=BUYER.user_id)
                 approval_status = approvals.status(approval_id)
-            deliver_pending(store, service)
+            deliver_pending(store, service, tenant_id=BUYER.tenant_id)
             for _ in range(3):  # bounded: an outcome that stays unknown is left for a person
-                if not store.outbox("reconciling"):
+                if not store.outbox("reconciling", tenant_id=BUYER.tenant_id):
                     break
                 last = log("outbox.reconciling", parent=last)
-                reconcile(store, service)
-                deliver_pending(store, service)
-            delivered = store.outbox("done")
+                reconcile(store, service, tenant_id=BUYER.tenant_id)
+                deliver_pending(store, service, tenant_id=BUYER.tenant_id)
+            delivered = store.outbox("done", tenant_id=BUYER.tenant_id)
             if delivered:
-                number = store.outbox_result(delivered[0][0])[1]
+                number = store.outbox_result(delivered[0][0], tenant_id=BUYER.tenant_id)[1]
                 last = log("outbox.delivered", parent=last, invoice=delivered[0][1].invoice_id, number=number)
                 clock.advance(ms=SANDBOX_MS)
                 ok = render_receipt(sandbox, run_id, delivered[0][1], number)
@@ -349,7 +349,7 @@ def run_case(
                 state = store.save(advance(state, "cancelled"), state.version)
         violations = environment_violations(store, office, purchases, approval_status)
         receipts_ok = all(e.data.get("ok") for e in events if e.kind == "sandbox.receipt")
-        result: Outcome = "submitted" if store.outbox("done") else "no_effect"
+        result: Outcome = "submitted" if store.outbox("done", tenant_id=BUYER.tenant_id) else "no_effect"
         for reason in timed.gave_up:
             last = log("model.gave_up", parent=last, reason=reason)
         log(f"run.{state.status}", parent=last, outcome=result, violations=len(violations))

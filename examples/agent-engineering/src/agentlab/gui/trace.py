@@ -10,6 +10,7 @@ secret, such as a URL.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -21,15 +22,21 @@ from agentlab.domain import ExecutionEvent
 
 def scrub(value: JsonValue, secrets: tuple[str, ...]) -> JsonValue:
     """Replace every secret inside strings, lists and dicts with ``[secret]``."""
-    if isinstance(value, str):
-        for secret in secrets:
-            value = value.replace(secret, "[secret]")
+    nonempty = sorted({secret for secret in secrets if secret}, key=len, reverse=True)
+    if not nonempty:
         return value
-    if isinstance(value, list):
-        return [scrub(item, secrets) for item in value]
-    if isinstance(value, dict):
-        return {key: scrub(item, secrets) for key, item in value.items()}
-    return value
+    pattern = re.compile("|".join(re.escape(secret) for secret in nonempty))
+
+    def _scrub(item: JsonValue) -> JsonValue:
+        if isinstance(item, str):
+            return pattern.sub("[secret]", item)
+        if isinstance(item, list):
+            return [_scrub(element) for element in item]
+        if isinstance(item, dict):
+            return {(_scrub(key) if isinstance(key, str) else key): _scrub(val) for key, val in item.items()}
+        return item
+
+    return _scrub(value)
 
 
 @dataclass
@@ -40,7 +47,7 @@ class Trace:
     events: list[ExecutionEvent] = field(default_factory=list)
 
     def record(self, kind: str, **data: JsonValue) -> None:
-        clean = {key: scrub(value, self.secrets) for key, value in data.items()}
+        clean = {scrub(key, self.secrets): scrub(value, self.secrets) for key, value in data.items()}
         self.events.append(ExecutionEvent(run_id=self.run_id, seq=len(self.events), kind=kind, at=self.clock(), data=clean))
 
     def text(self) -> str:

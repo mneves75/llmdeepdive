@@ -2,6 +2,11 @@
 
 ## Current Direction
 
+- **2026-11-29, 0.21.0: SEO/E-E-A-T foundation, 2026+ progressive UI polish, and 28-finding security audit remediation.**
+  - Added bilingual `/about/` and `/pt-br/about/` (authorship `Marcus Neves`, primary-source editorial policy, zero-tracking local-only privacy, MIT license, `contato@mvneves.dev`), `Person` JSON-LD on lessons, visible author attribution, contextual `<main>` links to `/explore/` and `/roadmap/`, non-empty fallback text in all 72 `data-continue-link` anchors, fixed 6 broken 404 language links, replaced `<h2 id="search-title">` with `<p class="search__heading">`, updated stale meta descriptions across home/tracks, and shortened 10 over-600px lesson titles (`27.1` pt-BR kept frozen per `engineering-content.test.mjs`).
+  - Cut `/explore/` desktop CLS 98% (`0.03466` → `0.00067`), added scroll-driven fade hints (`@property --fade-start`/`--fade-end` + longhand `animation-timeline: scroll(self inline)`) to mobile `.steps ol` and `.index__list`, added `interpolate-size: allow-keywords`, removed redundant role words from `<nav aria-label>`, and fixed macOS WebKit search Escape focus return (`search-client.ts`).
+  - Completed a six-phase coverage-led `security-audit` (`standard` profile, 11 coverage units across 2 waves, 119 paths, distinct clean final critic): 0 confirmed vulnerabilities on the deployed website or `qwen-local-lab`; 28 confirmed findings (7 High, 18 Medium, 3 Low) in `examples/agent-engineering/` — all 28 fixed, regression-tested (guided by `cccc`), excerpt-synced (`314/314`), and cross-model reviewed (`gpt-6.2-sol`, high, 6 review refinements applied). Build: 558 pages (556 indexable), worst CSS `71.5 KB <= 72 KB`, CSP 505 chars (1 inline script + 1 inline style hash).
+
 - **2026-11-29, 0.20.0: faster pages and CI, no visual change.**
   - Same-site links are prefetched and prerendered by a `Speculation-Rules` header (`public/speculation.json`, moderate eagerness, `/explore/` excluded).
   - A prerendered page writes no storage until shown. `Lesson.astro` keeps its own activation flag, because TLC (`docs/models/LessonCompletion.tla`) found the `document.prerendering` guard could withdraw another tab's completion.

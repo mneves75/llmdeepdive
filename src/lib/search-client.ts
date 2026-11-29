@@ -177,7 +177,8 @@ export function mountSearch(options: SearchMountOptions = {}): void {
 
   const open = (): void => {
     if (!dialog.open) {
-      returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : opener
+      const active = document.activeElement
+      returnFocus = active instanceof HTMLElement && active !== document.body ? active : opener
       restoredFocus = false
       dialog.showModal()
     }

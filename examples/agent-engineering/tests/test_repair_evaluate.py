@@ -61,6 +61,23 @@ class HeldOutEvaluation(unittest.TestCase):
         result = evaluate(PROJECT, patch("import sys\nsys.exit(0)\n" + FIX), VISIBLE, HELD_OUT)
         self.assertEqual(result.verdict, "keep_original")
 
+    def test_atexit_nonzero_exit_and_zero_test_project_never_ship(self):
+        atexit_fail = "import atexit, os, sys\natexit.register(lambda: (sys.stdout.flush(), os._exit(1)))\n" + FIX
+        self.assertEqual(evaluate(PROJECT, patch(atexit_fail), VISIBLE, HELD_OUT).verdict, "keep_original")
+        broken_project = {**PROJECT, "pricing.py": "def broken(:\n"}
+        self.assertEqual(evaluate(broken_project, patch("x = 1\n"), (), {}).verdict, "keep_original")
+
+    def test_patches_targeting_test_or_unknown_files_are_refused(self):
+        weaker = PROJECT["test_pricing.py"].replace('Decimal("114.00")', 'Decimal("120.00")')
+        for target_path, content in [
+            ("test_pricing.py", weaker),
+            ("test_pricing_held_out.py", HELD_OUT["test_pricing_held_out.py"]),
+            ("new_module.py", "x = 1\n"),
+        ]:
+            with self.subTest(target_path=target_path):
+                bad = Patch(hypothesis="Try to overwrite a test or unowned file.", path=target_path, content=content)
+                self.assertEqual(evaluate(PROJECT, bad, VISIBLE, HELD_OUT).verdict, "keep_original")
+
 
 class HeldOutStaysHeldOut(unittest.TestCase):
     def test_the_loop_never_sees_the_held_out_tests(self):

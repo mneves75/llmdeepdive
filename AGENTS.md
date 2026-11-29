@@ -458,7 +458,8 @@ whole contract against `dist/`.
   goes into the pages that already have it.
 - **Only structured-data types Google supports for this kind of page.**
   `WebSite` + `Organization` on the home pages, `BreadcrumbList` on every other
-  page, `Article` on lessons. No `Course` (Google's course list requires
+  page, `AboutPage` + `Person` on `/about/` and `/pt-br/about/`, `Article` (with
+  `Person` author) on lessons. No `Course` (Google's course list requires
   instructor-led courses with a roster of students, and a mismatch risks a
   manual action), no `FAQPage` (retired 7 May 2026), no quiz or Q&A markup.
   Never state a date the corpus does not hold: the Article has no

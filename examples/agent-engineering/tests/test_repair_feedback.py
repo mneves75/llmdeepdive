@@ -73,6 +73,18 @@ class ExitCodeZeroIsNotAPass(unittest.TestCase):
         self.assertEqual(classify(run, minimum_tests=3).kind, "passed")
         self.assertEqual(classify(run, minimum_tests=4).kind, "incomplete")
 
+    def test_positive_exit_code_after_summary_is_not_passed(self):
+        from agentlab.repair.runner import TestRun
+
+        run = run_suite(patched("import atexit, os, sys\natexit.register(lambda: (sys.stdout.flush(), os._exit(1)))\n" + FIX), TESTS)
+        self.assertEqual(run.exit_code, 1)
+        self.assertEqual(run.ran, 3)
+        self.assertEqual(classify(run, minimum_tests=3).kind, "incomplete")
+        synthetic = TestRun(exit_code=1, timed_out=False, stderr="err", ran=3, passed=frozenset())
+        self.assertEqual(classify(synthetic, minimum_tests=3).kind, "incomplete")
+        mismatched = TestRun(exit_code=0, timed_out=False, stderr="", ran=3, passed=frozenset({"t1"}))
+        self.assertEqual(classify(mismatched, minimum_tests=3).kind, "incomplete")
+
 
 class CriticOpinionsAdviseOnly(unittest.TestCase):
     def setUp(self):

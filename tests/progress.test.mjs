@@ -56,6 +56,7 @@ test('templates fill named slots only', () => {
   assert.equal(fillTemplate('{n} of {m} complete', { n: 3, m: 116 }), '3 of 116 complete')
   assert.equal(fillTemplate('{n}/{m} — {n}', { n: 1, m: 2 }), '1/2 — 1')
   assert.equal(fillTemplate('{x}', { n: 1 }), '{x}')
+  assert.equal(fillTemplate('{constructor}', { n: 1 }), '{constructor}')
 })
 
 test('the course-wide count reads every completion record of one locale', async () => {

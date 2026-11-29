@@ -51,7 +51,14 @@ def build_graph(conn: sqlite3.Connection, check: Callable[[GraphState], dict], o
         return {"status": "completed"}
 
     def route(state: GraphState) -> str:
-        return "ask_supplier" if state["status"] == "needs_info" else "complete"
+        status = state["status"]
+        if status == "needs_info":
+            return "ask_supplier"
+        if status == "ready":
+            return "complete"
+        if status in ("failed", "cancelled"):
+            return END
+        raise ValueError(f"unexpected status from check: {status!r}")
 
     builder = StateGraph(GraphState)
     builder.add_node("receive", receive)
@@ -60,7 +67,7 @@ def build_graph(conn: sqlite3.Connection, check: Callable[[GraphState], dict], o
     builder.add_node("complete", complete)
     builder.add_edge(START, "receive")
     builder.add_edge("receive", "check")
-    builder.add_conditional_edges("check", route, ["ask_supplier", "complete"])
+    builder.add_conditional_edges("check", route, ["ask_supplier", "complete", END])
     builder.add_edge("ask_supplier", "check")
     builder.add_edge("complete", END)
     return builder.compile(checkpointer=SqliteSaver(conn))

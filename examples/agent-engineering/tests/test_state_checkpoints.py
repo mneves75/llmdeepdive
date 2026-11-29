@@ -94,6 +94,23 @@ class Checkpoints(unittest.TestCase):
         self.store.save(advance(state, "ready"), expected_version=state.version, effects=[("run-1:create_invoice", DRAFT)])
         self.assertEqual(self.store.outbox("pending"), [("run-1:create_invoice", DRAFT)])
 
+    def test_cross_tenant_reads_writes_and_effects_are_blocked(self):
+        saved = self.store.save(advance(new_run(), "checked"), expected_version=0)
+        other_principal = Principal(user_id="u2", tenant_id="tenant-b")
+        other_draft = InvoiceDraft(invoice_id="INV-0002", version=1, tenant_id="tenant-b", payee="Supplier Beta", amount=Decimal("100.00"), currency="USD")
+        with self.assertRaises(PermissionError):
+            self.store.save(advance(saved, "ready"), expected_version=saved.version, effects=[("run-1:xt", other_draft)])
+        with self.assertRaises(PermissionError):
+            self.store.save(RunState(run_id="run-1", principal=other_principal, status="ready"), expected_version=saved.version)
+        with self.assertRaises(PermissionError):
+            self.store.save(RunState(run_id="run-1", principal=other_principal), expected_version=0)
+        self.assertIsNone(self.store.load("run-1", tenant_id="tenant-b"))
+        self.store.save(advance(saved, "ready"), expected_version=saved.version, effects=[("run-1:create_invoice", DRAFT)])
+        self.assertEqual(self.store.outbox("pending", tenant_id="tenant-b"), [])
+        self.assertIsNone(self.store.outbox_result("run-1:create_invoice", tenant_id="tenant-b"))
+        with self.assertRaises(PermissionError):
+            self.store.mark("run-1:create_invoice", "reconciling", tenant_id="tenant-b")
+
 
 if __name__ == "__main__":
     unittest.main()
