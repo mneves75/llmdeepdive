@@ -350,9 +350,11 @@ argument. Do not add `main` or bindings to `wrangler.jsonc`.
   `<script type="speculationrules">`, because that would cost a CSP hash.
   `verify:live` checks the header and the media type on the target.
 - **A prerendered page writes nothing until it is shown.** Hovering a link must
-  not record a visit or touch completion. Every script that writes
-  `localStorage` checks `document.prerendering` and finishes on
-  `prerenderingchange`; `Lesson.astro` gates its writes on its own activation
+  not record a visit or touch completion. The teach-back and the quiz write
+  only on input, and the theme toggle's one load-time write drops a corrupt
+  value that reads as "auto" either way; a script that writes on load checks
+  `document.prerendering` and finishes on `prerenderingchange`.
+  `Lesson.astro` gates its writes on its own activation
   flag, because the teach-back's activation event reaches it first
   (`docs/models/LessonCompletion.tla`, and the unit test named after its
   counterexample). The sky waits for activation before it probes WebGL.
