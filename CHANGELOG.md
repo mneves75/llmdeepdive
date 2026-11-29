@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **`verify:live` no longer fails production on the zone's own speculation rules.** Cloudflare Speed Brain adds `Speculation-Rules: "/cdn-cgi/speculation"` to every production response that arrives without one, including the non-HTML files the build detaches. The 0.20.0 check failed on `robots.txt` for any header, so the first production run of 0.20.0 was red even though the build's detach rules worked: all nine non-HTML paths probed carried Speed Brain's value, never ours. The check now fails only on the build's rule set (`"/speculation.json"`) and prints any other value as a note. Its `--self-test` demands that rule set and still catches the defect; production passes with all 33 injected defects caught. `dist/` is unchanged.
+- **`verify:live` no longer fails production on the zone's own speculation rules.** Cloudflare Speed Brain adds `Speculation-Rules: "/cdn-cgi/speculation"` to production responses that arrive without one, including the non-HTML files the build detaches. The 0.20.0 check failed on `robots.txt` for any header, so the first production run of 0.20.0 was red even though the build's detach rules worked: all nine non-HTML paths probed carried Speed Brain's value, never ours. The check now fails only when the header list includes the build's own value (`"/speculation.json"`), and prints any other value as a note. Its `--self-test` demands that rule set and still catches the defect; production passes with all 33 injected defects caught. `dist/` is unchanged.
 
 ## [0.20.0] — 2026-11-29
 

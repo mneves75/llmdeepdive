@@ -123,10 +123,11 @@ async function headerFailures(base, production, selfTest) {
   // them all. The zone's Speed Brain adds its own rule set wherever none is
   // set, so only ours counts as a leak, and the self-test demands it instead.
   const plainRules = (await fetchRetrying(`${base}/robots.txt`)).headers.get('speculation-rules')
-  if ((plainRules === ownRules) !== selfTest) {
-    failures.push(`robots.txt served with Speculation-Rules ${plainRules ?? 'none'}, expected ${selfTest ? `${ownRules} (self-test)` : `anything but ${ownRules}`}`)
+  const carriesOwn = plainRules?.split(',').some((item) => item.trim() === ownRules) ?? false
+  if (carriesOwn !== selfTest) {
+    failures.push(`robots.txt served with Speculation-Rules ${plainRules ?? 'none'}, expected ${selfTest ? `${ownRules} (self-test)` : `no ${ownRules}`}`)
   }
-  if (plainRules !== null && plainRules !== ownRules) console.log(`note: robots.txt carries an edge-added Speculation-Rules ${plainRules}, not the build's`)
+  if (plainRules !== null && !carriesOwn) console.log(`note: robots.txt carries an edge-added Speculation-Rules ${plainRules}, not the build's`)
   if (response.headers.get('content-encoding') !== encoding) {
     failures.push(`HTML served with content-encoding ${response.headers.get('content-encoding') ?? 'none'}, expected ${encoding}`)
   }
