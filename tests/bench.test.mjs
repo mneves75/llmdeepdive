@@ -61,7 +61,7 @@ test('benchmark rejects a route when any measured response is invalid', async ()
 })
 
 // The three scenarios are independent servers, so they run side by side. The
-// slow pass sits 40 ms above budget and the fast pass must clear 40 ms: wide
+// slow pass sits 150 ms above budget and the fast pass must clear 150 ms: wide
 // enough that a loaded CI runner cannot flip either verdict.
 describe('benchmark confirmation', { concurrency: true }, () => {
 for (const scenario of [
@@ -80,14 +80,14 @@ for (const scenario of [
       const firstPass = requests <= 17
       const reply = () => response.writeHead(firstPass ? 200 : scenario.status, { 'content-type': 'text/html' })
         .end(firstPass || scenario.marker ? '<main data-page-marker="confirmation-fixture"></main>' : '<main>wrong page</main>')
-      if (firstPass) setTimeout(reply, 80)
+      if (firstPass) setTimeout(reply, 300)
       else reply()
     })
     await new Promise((done) => server.listen(0, '127.0.0.1', done))
     try {
       const address = server.address()
       assert.ok(address && typeof address !== 'string')
-      const result = await runBench(`http://127.0.0.1:${address.port}`, { cwd: directory, budget: '40' })
+      const result = await runBench(`http://127.0.0.1:${address.port}`, { cwd: directory, budget: '150' })
       assert.match(result.stdout, /confirming 1 over-budget route/u, result.stdout + result.stderr)
       assert.equal(requests, 34, 'both passes must include all 16 samples and their warm-up')
       assert.equal(result.code, scenario.exit, result.stdout + result.stderr)

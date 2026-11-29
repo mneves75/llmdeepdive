@@ -274,6 +274,57 @@ test('the lesson records completion for track pages and withdraws it', () => {
   assert.deepEqual(writes.at(-1), ['ldd:complete:en:lesson', null])
 })
 
+// docs/models/LessonCompletion.tla, MODE "racy": the counterexample TLC found.
+test('a prerendered lesson writes nothing until it is opened, then never withdraws a completion another tab made', () => {
+  const listeners = new Map()
+  const store = new Map([['ldd:teach-back:en:lesson', 'x'], ['ldd:quiz:en:lesson', 'false']])
+  const writes = []
+  const statusText = { textContent: '' }
+  const completion = { dataset: { incomplete: 'Not yet', completeText: 'Done' }, querySelector: () => statusText }
+  const teachBack = { dataset: { complete: 'true' } }
+  const root = {
+    dataset: { lessonKey: 'en:lesson', lessonPath: '/lessons/4-transformer/4.2-self-attention/', lessonTitle: 'Self-attention', lessonPosition: '4.2', lessonId: '4.2-self-attention' },
+    querySelector: (selector) => selector === '.completion' ? completion : selector === '[data-teach-back]' ? teachBack : null,
+  }
+  const document = {
+    prerendering: true,
+    documentElement: { lang: 'en' },
+    querySelectorAll: (selector) => selector === '[data-lesson-progress]' ? [root] : [],
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    dispatchEvent: () => {},
+  }
+  class CustomEvent {
+    constructor(type, init) { this.type = type; this.detail = init?.detail }
+  }
+  execute(componentScript('src/layouts/Lesson.astro'), {
+    CustomEvent,
+    ResizeObserver: class {},
+    document,
+    localStorage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => { writes.push([key, value]); store.set(key, value) },
+      removeItem: (key) => { writes.push([key, null]); store.delete(key) },
+    },
+  })
+  assert.deepEqual(writes, [], 'a hover must not record a visit or a completion')
+
+  // While the page waits unseen, another tab answers the quiz and completes it.
+  store.set('ldd:quiz:en:lesson', 'true')
+  store.set('ldd:complete:en:lesson', 'true')
+
+  // Activation runs listeners in script order: TeachBack's hydrate dispatches
+  // its event first, then the lesson's own prerenderingchange listener.
+  document.prerendering = false
+  listeners.get('ldd:teach-back')(new CustomEvent('ldd:teach-back', { detail: { lessonKey: 'en:lesson', valid: true } }))
+  assert.equal(store.get('ldd:complete:en:lesson'), 'true', 'the stale quiz value must not withdraw the completion')
+  listeners.get('prerenderingchange')()
+
+  assert.ok(!writes.some(([key, value]) => key === 'ldd:complete:en:lesson' && value === null), JSON.stringify(writes))
+  assert.equal(store.get('ldd:complete:en:lesson'), 'true')
+  assert.ok(store.has('ldd:last:en'), 'opening the page records the visit')
+  assert.equal(root.dataset.complete, 'true')
+})
+
 import { mountSearch } from '../src/lib/search-client.ts'
 
 /**
