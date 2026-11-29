@@ -57,6 +57,9 @@ export function mountSearch(options: SearchMountOptions = {}): void {
   let pendingSubmitQuery: string | null = null
 
   const renderStatus = (): void => {
+    // A keystroke clears the list but leaves the last status standing until
+    // the debounce settles on what the query now is.
+    if (state.query.kind === 'debouncing') return
     if (state.query.kind === 'searching') status.textContent = searchingText
     else if (state.query.kind === 'error') status.textContent = unavailableText
     else if (state.query.kind === 'empty') status.textContent = emptyText
@@ -84,6 +87,7 @@ export function mountSearch(options: SearchMountOptions = {}): void {
         break
 
       case 'FOCUS_FIRST_RESULT':
+        pendingSubmitQuery = null
         list.querySelector<HTMLAnchorElement>('a')?.focus()
         break
 
@@ -133,11 +137,14 @@ export function mountSearch(options: SearchMountOptions = {}): void {
       loaded = await Promise.all(search.results.slice(0, 12).map((r) => r.data()))
     } catch (err: unknown) {
       console.error('[search] query failed:', err)
-      if (pagefind === pf) {
+      // Only the instance that failed is discarded; a newer load may already
+      // have replaced it.
+      const indexBroken = pagefind === pf
+      if (indexBroken) {
         pagefind = null
         indexPromise = null
       }
-      dispatch({ type: 'QUERY_FAILED', seq, indexBroken: true })
+      dispatch({ type: 'QUERY_FAILED', seq, indexBroken })
       return
     }
     if (seq !== state.seq) return
@@ -207,23 +214,14 @@ export function mountSearch(options: SearchMountOptions = {}): void {
 
   dialog.querySelector('form')?.addEventListener('submit', (ev: Event) => {
     ev.preventDefault()
-    const query = (input.value ?? '').trim()
-    // When results are already rendered in the DOM (including pre-populated test states), focus first link.
-    if (
-      (state.query.kind === 'idle' && query === '' && list.querySelector('a') !== null) ||
-      (state.query.kind === 'results' && state.query.query === query)
-    ) {
-      pendingSubmitQuery = null
-      list.querySelector<HTMLAnchorElement>('a')?.focus()
-      return
-    }
-    pendingSubmitQuery = query
+    // Enter flushes a pending query, then focuses the first result only if the
+    // field still holds that query; settled results are focused at once.
+    pendingSubmitQuery = (input.value ?? '').trim()
     dispatch({ type: 'SUBMIT', inputValue: input.value ?? '' })
   })
 
   dialog.querySelector('[data-search-close]')?.addEventListener('click', () => {
     dialog.close()
-    dispatch({ type: 'CLOSE' })
     restoreFocus()
   })
 
@@ -256,6 +254,9 @@ export function mountSearch(options: SearchMountOptions = {}): void {
     if (ev.key === 'Escape') {
       ev.preventDefault()
       dialog.close()
+      // The close event is queued; restore focus now so the keypress that
+      // closed the dialog is also the one that returns the reader.
+      restoreFocus()
       return
     }
     if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return

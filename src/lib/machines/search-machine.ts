@@ -88,11 +88,9 @@ export function transitionSearch(state: SearchState, event: SearchEvent): Search
       return { state: { ...state, open: true, index }, effects }
     }
 
+    // A pending keystroke still settles after close, so reopening shows it.
     case 'CLOSE':
-      return {
-        state: { ...state, open: false },
-        effects: [{ type: 'CANCEL_DEBOUNCE' }],
-      }
+      return { state: { ...state, open: false }, effects: [] }
 
     case 'INPUT': {
       const seq = state.seq + 1
@@ -101,9 +99,7 @@ export function transitionSearch(state: SearchState, event: SearchEvent): Search
         state: {
           ...state,
           seq,
-          query: trimmed.length < 2
-            ? { kind: 'debouncing', query: trimmed, seq }
-            : { kind: 'debouncing', query: trimmed, seq },
+          query: { kind: 'debouncing', query: trimmed, seq },
         },
         effects: [
           { type: 'CANCEL_DEBOUNCE' },
