@@ -57,7 +57,7 @@ measured on the release build or against production 0.19.0 on 2026-11-29.
 
 ### Security
 
-- **`pnpm audit` reports no known vulnerabilities** (0.19.0 had 4 low and 4 moderate, all on build or editor paths). Astro moves from 7.3.8 to 7.4.13 (GHSA-mh32-jxcr-mh9f, GHSA-r3h5-4585-7x3w), and `@astrojs/markdown-remark` to 7.3.10. Overrides pin `katex` 0.18.10 under `rehype-katex` (GHSA-238p-pmpm-9mq7), `smol-toml` ≥ 1.8.1 and `fast-uri` ≥ 3.1.9.
+- **`pnpm audit` reports no known vulnerabilities** (0.19.0 had 4 low and 4 moderate, all on build or editor paths). Astro moves from 7.3.8 to 7.4.13 (GHSA-mh32-jxcr-mh9f, GHSA-r3h5-4585-7x3w), and `@astrojs/markdown-remark` to 7.3.10. Overrides pin `katex` 0.18.10 under `rehype-katex` (GHSA-238p-pmpm-9mq7), `smol-toml` ≥ 1.8.1 and `fast-uri` ≥ 3.1.9. Astro 7.4 needs Node ≥ 22.23.4, so `engines` says so and CI runs Node 22.23.5, the current 22.x LTS security release.
 
 ### Not shipped
 
