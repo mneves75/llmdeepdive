@@ -83,6 +83,7 @@ export function sortLessons(
 }
 
 const WORDS_PER_MINUTE = 200
+const readingMinutesCache = new WeakMap<LessonEntry, number>()
 
 /**
  * Minutes to read a lesson's teaching text, rounded up: the MDX body plus the
@@ -90,11 +91,15 @@ const WORDS_PER_MINUTE = 200
  * Markup, maths source and component calls are not words a reader reads.
  */
 export function readingMinutes(lesson: LessonEntry): number {
+  const cached = readingMinutesCache.get(lesson)
+  if (cached !== undefined) return cached
   const text = `${lesson.body ?? ''} ${lesson.data.analogy}`
     .replace(/\$\$[\s\S]*?\$\$/gu, ' ')
     .replace(/<[^>]+>/gu, ' ')
     .replace(/^:::.*$/gmu, ' ')
     .replace(/[#*_`>|[\]()]/gu, ' ')
   const words = text.split(/\s+/u).filter((word) => /\p{L}/u.test(word)).length
-  return Math.max(1, Math.ceil(words / WORDS_PER_MINUTE))
+  const minutes = Math.max(1, Math.ceil(words / WORDS_PER_MINUTE))
+  readingMinutesCache.set(lesson, minutes)
+  return minutes
 }

@@ -4,6 +4,19 @@ import type { LessonEntry, TrackEntry } from '~/lib/content'
 import { buildSky, type Sky } from '~/lib/sky'
 
 const cache = new Map<Locale, Promise<Sky>>()
+const lessonTotalCache = new Map<Locale, Promise<number>>()
+
+/** Total lessons in one locale, computed once per build instead of per page. */
+export function getLessonTotal(locale: Locale): Promise<number> {
+  const cached = lessonTotalCache.get(locale)
+  if (cached) return cached
+  const pending = (async () => {
+    const allLessons: LessonEntry[] = await getCollection('lessons')
+    return allLessons.filter((lesson) => lesson.data.locale === locale).length
+  })()
+  lessonTotalCache.set(locale, pending)
+  return pending
+}
 
 /** The curriculum sky for one locale, built once per build. */
 export function getSky(locale: Locale): Promise<Sky> {

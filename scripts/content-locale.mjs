@@ -47,42 +47,34 @@ export function normalizeMathText(value) {
   return output
 }
 
-function parseLesson(body) {
-  return parser.parse(body)
-}
-
-function mathEntries(body) {
-  const entries = []
-  visit(parseLesson(body), (node) => {
-    if (node.type !== 'math' && node.type !== 'inlineMath') return
-    entries.push({
-      kind: node.type,
-      raw: node.value,
-      normalized: normalizeMathText(node.value),
-    })
-  })
-  return entries
-}
-
-function proseSegments(lesson) {
+function extractLessonContent(lesson) {
+  const math = []
   const segments = []
-  visit(parseLesson(lesson.body), 'text', (node) => {
-    segments.push(node.value)
+  visit(parser.parse(lesson.body), (node) => {
+    if (node.type === 'math' || node.type === 'inlineMath') {
+      math.push({
+        kind: node.type,
+        raw: node.value,
+        normalized: normalizeMathText(node.value),
+      })
+    } else if (node.type === 'text') {
+      segments.push(node.value)
+    }
   })
   for (const line of lesson.frontmatter.split(/\r?\n/u)) {
     const match = line.match(FRONTMATTER_PROSE)
     if (match?.[1]) segments.push(match[1].replace(/`[^`]*`/gu, ''))
   }
-  return segments
+  return { math, segments }
 }
 
-function dottedNumberFailures(lesson, math) {
+function dottedNumberFailures(segments, math) {
   const failures = []
   const mathLiterals = new Set(
     math.flatMap((entry) => [...entry.raw.matchAll(DOTTED_NUMBER)].map((match) => match[1])),
   )
 
-  for (const segment of proseSegments(lesson)) {
+  for (const segment of segments) {
     for (const match of segment.matchAll(DOTTED_NUMBER)) {
       const literal = match[1]
       const prefix = segment.slice(0, match.index)
@@ -115,9 +107,9 @@ const ENGLISH_TRACK = /\btracks?\b/iu
  */
 const PT_FORBIDDEN_LESSON_WORD = /(?<![\p{L}\p{N}])liç(?:ão|ões)(?![\p{L}\p{N}])(?!\s+amarga)/iu
 
-function courseVocabularyFailures(lesson) {
+function courseVocabularyFailures(segments) {
   const failures = []
-  for (const segment of proseSegments(lesson)) {
+  for (const segment of segments) {
     const quoted = segment.trim().slice(0, 120)
     if (ENGLISH_TRACK.test(segment)) failures.push(`pt-br prose says "track" where the course says "trilha": "${quoted}"`)
     if (PT_FORBIDDEN_LESSON_WORD.test(segment)) failures.push(`pt-br prose says "lição" where the course says "aula": "${quoted}"`)
@@ -132,15 +124,16 @@ function courseVocabularyFailures(lesson) {
 export function bilingualContentFailures(english, portuguese) {
   const failures = []
   let enMath
-  let ptMath
+  let ptContent
   try {
-    enMath = mathEntries(english.body)
-    ptMath = mathEntries(portuguese.body)
+    enMath = extractLessonContent(english).math
+    ptContent = extractLessonContent(portuguese)
   } catch (error) {
     return [
       `cannot parse bilingual MDX for lesson "${english.id}": ${error instanceof Error ? error.message : String(error)}`,
     ]
   }
+  const ptMath = ptContent.math
 
   if (enMath.length !== ptMath.length) {
     failures.push(
@@ -159,7 +152,7 @@ export function bilingualContentFailures(english, portuguese) {
     )
   }
 
-  failures.push(...[...dottedNumberFailures(portuguese, ptMath), ...courseVocabularyFailures(portuguese)].map(
+  failures.push(...[...dottedNumberFailures(ptContent.segments, ptMath), ...courseVocabularyFailures(ptContent.segments)].map(
     (failure) => `lesson "${english.id}": ${failure}`,
   ))
   return failures
