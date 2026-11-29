@@ -239,6 +239,7 @@ pnpm verify:live --target staging --self-test   # must catch every injected defe
 ```
 
 It requires every `dist/` file byte-identical on the target, the generated CSP,
+the `Speculation-Rules` header and the rule set's media type,
 Brotli, the localized 404 pages, the `www` redirect on production, and a real
 click from the explorer's “View lesson” to a rendered lesson in Chromium,
 WebKit and Firefox at the current version, with no page error, CSP violation or

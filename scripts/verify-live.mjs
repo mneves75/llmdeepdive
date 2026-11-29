@@ -109,6 +109,16 @@ async function headerFailures(base, production, selfTest) {
   const encoding = selfTest ? 'self-test' : 'br'
   const response = await fetchRetrying(`${base}/pt-br/`, { headers: { 'accept-encoding': 'br' } })
   if (response.headers.get('content-security-policy') !== csp) failures.push('served CSP differs from dist/_headers')
+  // A browser ignores the rules unless the header reaches HTML and the rule
+  // set is served with its own media type.
+  let rules = readFileSync(`${DIST_ROOT}/_headers`, 'utf8').match(/Speculation-Rules: (.+)/)?.[1]?.trim()
+  if (!rules) return ['dist/_headers has no Speculation-Rules line']
+  if (selfTest) rules += '; self-test'
+  if (response.headers.get('speculation-rules') !== rules) failures.push(`HTML served with Speculation-Rules ${response.headers.get('speculation-rules') ?? 'none'}, expected ${rules}`)
+  const ruleType = selfTest ? 'application/json' : 'application/speculationrules+json'
+  const ruleSet = await fetchRetrying(`${base}/speculation.json`)
+  const servedType = ruleSet.headers.get('content-type')?.split(';')[0]?.trim()
+  if (servedType !== ruleType) failures.push(`speculation.json served as ${servedType ?? 'nothing'}, expected ${ruleType}`)
   if (response.headers.get('content-encoding') !== encoding) {
     failures.push(`HTML served with content-encoding ${response.headers.get('content-encoding') ?? 'none'}, expected ${encoding}`)
   }
@@ -229,6 +239,8 @@ try {
       ['a wrong 404 status', ['404.html: HTTP 404, expected 200']],
       ['a wrong CSP', ['served CSP differs']],
       ['a wrong content encoding', ['expected self-test']],
+      ['a wrong Speculation-Rules header', ['HTML served with Speculation-Rules', '; self-test']],
+      ['a wrong rule-set media type', ['speculation.json served as', 'expected application/json']],
       ['edge-injected HTML', ['index.html served to a browser differs']],
       ...(production ? [['a wrong www redirect', ['www: HTTP']]] : []),
       ...Object.keys(ENGINES).flatMap((engine) => [
@@ -258,7 +270,7 @@ try {
     if (bytes.failures.length > 20) console.error(`- … and ${bytes.failures.length - 20} more file mismatch(es)`)
     process.exitCode = 1
   } else {
-    console.log(`verify:live PASS — ${label} serves all ${bytes.count} dist/ files byte-identical, the generated CSP and Brotli${production ? ', redirects www' : ''}, and the explorer → lesson flow at v${version} in ${Object.keys(ENGINES).join(', ')}`)
+    console.log(`verify:live PASS — ${label} serves all ${bytes.count} dist/ files byte-identical, the generated CSP, the Speculation-Rules header and rule-set type, Brotli${production ? ', redirects www' : ''}, and the explorer → lesson flow at v${version} in ${Object.keys(ENGINES).join(', ')}`)
   }
 } catch (error) {
   console.error('verify:live FAIL — ' + message(error))

@@ -5,6 +5,60 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-11-29
+
+Faster pages and faster CI, with no visual change. Every number below was
+measured on the release build or against production 0.19.0 on 2026-11-29.
+
+### Added
+
+- **Same-site navigations are prefetched and prerendered (Speculation Rules):**
+  - The `/*` header rule sends `Speculation-Rules: "/speculation.json"`; `/_astro/*`, `/pagefind/*` and `/og/*` detach it, and the rule set is served as `application/speculationrules+json`. Using a header, not an inline `<script type="speculationrules">`, costs no CSP hash.
+  - Prefetch and prerender run at `moderate` eagerness, on hover or pointer-down. Prerender excludes `/explore/` (three.js) and non-page URLs.
+  - A prerendered page writes nothing to `localStorage` until it is shown, so hovering a link never records a visit. The sky waits for activation before it probes WebGL.
+  - Proved in real Chromium without DevTools attached, which disables prerendering:
+    - the lesson was fetched with `Sec-Purpose: prefetch;prerender` and booted with `document.prerendering`;
+    - storage was unchanged 4 s into the prerender;
+    - a click activated it (`activationStart` ≈ 11.97 s);
+    - the completion survived and the visit was recorded.
+  - A control build with the unguarded 0.19 behaviour wrote `ldd:last:en` while hidden and failed the check. On the home page, three.js was fetched only after activation.
+  - `pnpm verify:live` now checks the served `Speculation-Rules` header and the rule set's media type. Its `--self-test` plants both defects (32 on production, up from 30).
+- **TLA+ models of the two implicit state machines** (`docs/models/`, checked with TLC 1.8.0):
+  - `LessonCompletion.tla`: completion across prerender, activation, reloads and a second tab. Results by mode:
+
+    | Mode | Result |
+    |---|---|
+    | Shipped (`fixed`) | holds, 292 distinct states |
+    | Guard on `document.prerendering` (`racy`) | violates `NeverWithdrawnWhileValid` |
+    | No guard (`unguarded`) | violates `NoWriteWhilePrerendering` |
+
+  - `SearchMachine.tla`: the search dialog's query, debounce, load and result ordering. It holds at full bounds (273,705 distinct states, depth 22). 5 of 6 planted mutations are caught; the sixth is redundant because the interpreter already drops stale results.
+
+### Fixed
+
+- **A prerendered lesson could withdraw a completion another tab had just recorded.** TLC found it. Under a `document.prerendering` guard, the teach-back's activation event reaches the lesson first, which then syncs against a stale quiz answer. `Lesson.astro` now gates its writes on its own activation flag. The counterexample is a unit test, with mutation controls for both the racy guard and the missing guard.
+- **Search Escape returns focus in the same keypress.** Before, focus came back only from the queued close event, which WebKit could lose to the next keystroke. Status no longer flickers to the hint while a query debounces, and a query that breaks the index drops the cached module.
+- **The home sampling experiment no longer shifts the page when its slider appears.** Production 0.19.0 logged a layout-shift sum of 0.036 at 1280 px and 0.0067 at 320 px; this build logs none. The rendered experiment is pixel-identical to production at 1280 and 320 px, with JavaScript on and off.
+
+### Changed
+
+- **Search is a cached module instead of inline script on every page:**
+  - Every HTML page is about 9.9 KB smaller uncompressed and about 2.9 KB smaller in Brotli. The lesson 4.1 page went from 13,769 to 10,883 bytes (Brotli 11), −21 %.
+  - The search module is 8,023 bytes (2,454 in Brotli), served once with `immutable` caching.
+  - The CSP line went from 559 to 505 characters, now with one inline script hash and one inline style hash.
+  - The search state lives in an explicit reducer (`SearchMachine`), the one the TLA+ model describes.
+- **CI builds once and runs the browser gates in parallel:**
+  - A `build` job uploads `dist/`.
+  - A `verify` job runs the source and dist gates.
+  - A five-job `browsers` matrix runs `render:check` and its `--self-test`, each split into Chromium and WebKit + Firefox, plus `verify:learning`. Firefox has no WebGL on the hosted runner, so it never runs alone.
+  - On the last 0.19 main run those browser gates ran in series for about 7 minutes (258 s + 111 s + 52 s).
+  - The duplicate `content:parity` step is gone, because the build already runs it.
+- **Build-time checks do less repeated work.** `content:parity` parses each lesson once, corpus lookups are memoised, and the learning-state check and bench tests run their scenarios concurrently. `gen-headers.mjs` reads each HTML file once and checks every `_headers` line against the 1,900-character ceiling and the rule count against 90.
+
+### Not shipped
+
+- **Early Hints.** Only Cloudflare's Pages documentation says `_headers` `Link` preloads become a 103; the Workers Static Assets headers page does not mention Early Hints (read 2026-11-29).
+
 ## [0.19.0] — 2026-11-26
 
 ### Added
