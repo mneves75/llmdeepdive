@@ -27,6 +27,16 @@ interface NavigateEventFields extends Event {
 
 type Controller = import('./three/scenes/sky').SkyController
 
+/**
+ * Resolves once the page is in front of the reader. A page the speculation
+ * rules prerender on hover never probes WebGL or downloads three.js; it waits
+ * for the click that activates it.
+ */
+function whenActivated(): Promise<void> {
+  if ((document as Document & { prerendering?: boolean }).prerendering !== true) return Promise.resolve()
+  return new Promise((resolve) => document.addEventListener('prerenderingchange', () => resolve(), { once: true }))
+}
+
 /** Resolves once the page has loaded and the main thread is idle. */
 function whenIdle(): Promise<void> {
   const loaded = document.readyState === 'complete'
@@ -77,6 +87,7 @@ function mountSkyStage(figure: HTMLElement): () => void {
   }
 
   const boot = async (): Promise<void> => {
+    await whenActivated()
     if (torndown || !isWebGLAvailable()) return
     await whenIdle()
     if (torndown) return

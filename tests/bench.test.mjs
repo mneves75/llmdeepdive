@@ -1,28 +1,10 @@
-import { test } from 'node:test'
+import { describe, it, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { readFileSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { join, relative, resolve as resolvePath, sep } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 import { tmpdir } from 'node:os'
-
-function builtRouteMarkers() {
-  const markers = new Map()
-  const visit = (directory) => {
-    for (const entry of readdirSync(directory)) {
-      const file = join(directory, entry)
-      if (statSync(file).isDirectory()) visit(file)
-      else if (entry === 'index.html') {
-        const html = readFileSync(file, 'utf8')
-        const marker = html.match(/data-page-marker="([^"]+)"/u)?.[1]
-        const routeDirectory = relative('dist', file).split(sep).slice(0, -1).join('/')
-        if (marker) markers.set(routeDirectory ? `/${routeDirectory}/` : '/', marker)
-      }
-    }
-  }
-  visit('dist')
-  return markers
-}
 
 function runBench(base, { cwd = process.cwd(), budget = '1000000' } = {}) {
   return new Promise((resolve) => {
@@ -42,8 +24,11 @@ function runBench(base, { cwd = process.cwd(), budget = '1000000' } = {}) {
 }
 
 test('benchmark rejects a route when any measured response is invalid', async () => {
-  const markers = builtRouteMarkers()
-  assert.ok(markers.size > 0, 'dist/ has no built route markers; run pnpm build first')
+  const directory = mkdtempSync(join(tmpdir(), 'llmdeepdive-bench-invalid-'))
+  mkdirSync(join(directory, 'dist', 'about'), { recursive: true })
+  writeFileSync(join(directory, 'dist/index.html'), '<main data-page-marker="fixture-home"></main>')
+  writeFileSync(join(directory, 'dist/about/index.html'), '<main data-page-marker="fixture-about"></main>')
+  const markers = new Map([['/', 'fixture-home'], ['/about/', 'fixture-about']])
   const counts = new Map()
   const server = createServer((request, response) => {
     const route = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
@@ -52,7 +37,7 @@ test('benchmark rejects a route when any measured response is invalid', async ()
     counts.set(route, count)
     if (!marker) {
       response.writeHead(404).end('missing route')
-    } else if (count === 2) {
+    } else if (route === '/' && count === 2) {
       response.writeHead(500).end('transient failure')
     } else {
       response.writeHead(200, { 'content-type': 'text/html' }).end(`<main data-page-marker="${marker}"></main>`)
@@ -63,7 +48,7 @@ test('benchmark rejects a route when any measured response is invalid', async ()
   try {
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
-    const result = await runBench(`http://127.0.0.1:${address.port}`)
+    const result = await runBench(`http://127.0.0.1:${address.port}`, { cwd: directory })
     assert.equal(result.code, 1, result.stdout + result.stderr)
     assert.match(result.stdout, /bad-status-samples=1/u)
     assert.match(result.stdout, /marker-missing-samples=1/u)
@@ -71,15 +56,20 @@ test('benchmark rejects a route when any measured response is invalid', async ()
     await new Promise((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve())
     })
+    rmSync(directory, { recursive: true, force: true })
   }
 })
 
+// The three scenarios are independent servers, so they run side by side. The
+// slow pass sits 150 ms above budget and the fast pass must clear 150 ms: wide
+// enough that a loaded CI runner cannot flip either verdict.
+describe('benchmark confirmation', { concurrency: true }, () => {
 for (const scenario of [
   { name: 'rejects failed HTTP responses', status: 500, marker: true, exit: 1 },
   { name: 'rejects missing page content', status: 200, marker: false, exit: 1 },
   { name: 'clears a healthy fast confirmation', status: 200, marker: true, exit: 0 },
 ]) {
-  test(`benchmark confirmation ${scenario.name}`, async () => {
+  it(scenario.name, async () => {
     const directory = mkdtempSync(join(tmpdir(), 'llmdeepdive-bench-'))
     mkdirSync(join(directory, 'dist'))
     writeFileSync(join(directory, 'dist/index.html'), '<main data-page-marker="confirmation-fixture"></main>')
@@ -90,14 +80,14 @@ for (const scenario of [
       const firstPass = requests <= 17
       const reply = () => response.writeHead(firstPass ? 200 : scenario.status, { 'content-type': 'text/html' })
         .end(firstPass || scenario.marker ? '<main data-page-marker="confirmation-fixture"></main>' : '<main>wrong page</main>')
-      if (firstPass) setTimeout(reply, 250)
+      if (firstPass) setTimeout(reply, 300)
       else reply()
     })
     await new Promise((done) => server.listen(0, '127.0.0.1', done))
     try {
       const address = server.address()
       assert.ok(address && typeof address !== 'string')
-      const result = await runBench(`http://127.0.0.1:${address.port}`, { cwd: directory, budget: '200' })
+      const result = await runBench(`http://127.0.0.1:${address.port}`, { cwd: directory, budget: '150' })
       assert.match(result.stdout, /confirming 1 over-budget route/u, result.stdout + result.stderr)
       assert.equal(requests, 34, 'both passes must include all 16 samples and their warm-up')
       assert.equal(result.code, scenario.exit, result.stdout + result.stderr)
@@ -110,3 +100,4 @@ for (const scenario of [
     }
   })
 }
+})

@@ -274,7 +274,65 @@ test('the lesson records completion for track pages and withdraws it', () => {
   assert.deepEqual(writes.at(-1), ['ldd:complete:en:lesson', null])
 })
 
-function searchHarness() {
+// docs/models/LessonCompletion.tla, MODE "racy": the counterexample TLC found.
+test('a prerendered lesson writes nothing until it is opened, then never withdraws a completion another tab made', () => {
+  const listeners = new Map()
+  const store = new Map([['ldd:teach-back:en:lesson', 'x'], ['ldd:quiz:en:lesson', 'false']])
+  const writes = []
+  const statusText = { textContent: '' }
+  const completion = { dataset: { incomplete: 'Not yet', completeText: 'Done' }, querySelector: () => statusText }
+  const teachBack = { dataset: { complete: 'true' } }
+  const root = {
+    dataset: { lessonKey: 'en:lesson', lessonPath: '/lessons/4-transformer/4.2-self-attention/', lessonTitle: 'Self-attention', lessonPosition: '4.2', lessonId: '4.2-self-attention' },
+    querySelector: (selector) => selector === '.completion' ? completion : selector === '[data-teach-back]' ? teachBack : null,
+  }
+  const document = {
+    prerendering: true,
+    documentElement: { lang: 'en' },
+    querySelectorAll: (selector) => selector === '[data-lesson-progress]' ? [root] : [],
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    dispatchEvent: () => {},
+  }
+  class CustomEvent {
+    constructor(type, init) { this.type = type; this.detail = init?.detail }
+  }
+  execute(componentScript('src/layouts/Lesson.astro'), {
+    CustomEvent,
+    ResizeObserver: class {},
+    document,
+    localStorage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => { writes.push([key, value]); store.set(key, value) },
+      removeItem: (key) => { writes.push([key, null]); store.delete(key) },
+    },
+  })
+  assert.deepEqual(writes, [], 'a hover must not record a visit or a completion')
+
+  // While the page waits unseen, another tab answers the quiz and completes it.
+  store.set('ldd:quiz:en:lesson', 'true')
+  store.set('ldd:complete:en:lesson', 'true')
+
+  // Activation runs listeners in script order: TeachBack's hydrate dispatches
+  // its event first, then the lesson's own prerenderingchange listener.
+  document.prerendering = false
+  listeners.get('ldd:teach-back')(new CustomEvent('ldd:teach-back', { detail: { lessonKey: 'en:lesson', valid: true } }))
+  assert.equal(store.get('ldd:complete:en:lesson'), 'true', 'the stale quiz value must not withdraw the completion')
+  listeners.get('prerenderingchange')()
+
+  assert.ok(!writes.some(([key, value]) => key === 'ldd:complete:en:lesson' && value === null), JSON.stringify(writes))
+  assert.equal(store.get('ldd:complete:en:lesson'), 'true')
+  assert.ok(store.has('ldd:last:en'), 'opening the page records the visit')
+  assert.equal(root.dataset.complete, 'true')
+})
+
+import { mountSearch } from '../src/lib/search-client.ts'
+
+/**
+ * A DOM just deep enough for the search client: the list renders real result
+ * anchors through `createElement`, timers are real, and Pagefind is a fake
+ * module handed in through `loadModule`.
+ */
+async function searchHarness({ results = [] } = {}) {
   class FakeHTMLElement {}
   const listeners = new Map()
   const frames = []
@@ -289,37 +347,49 @@ function searchHarness() {
   class FakeAnchor extends Focusable {
     rowBounds = { top: 100, bottom: 140 }
     titleBounds = { top: 108, bottom: 130 }
+    href = ''
     getBoundingClientRect() { return this.rowBounds }
     querySelector(selector) {
       return selector === '.search__title' ? { getBoundingClientRect: () => this.titleBounds } : null
     }
+    append() {}
     focus() {
       super.focus()
       listeners.get('list:focusin')?.({ target: this })
     }
   }
-  const input = new Focusable()
-  input.addEventListener = () => {}
-  const links = Array.from({ length: 8 }, () => new FakeAnchor())
+  document.createElement = (tag) => tag === 'a'
+    ? new FakeAnchor()
+    : { className: '', textContent: '', children: [], append(...kids) { this.children.push(...kids) } }
   const listenerOn = (prefix) => ({ addEventListener: (type, listener) => listeners.set(`${prefix}:${type}`, listener) })
+  const input = new Focusable()
+  input.value = ''
+  input.addEventListener = (type, listener) => listeners.set(`input:${type}`, listener)
+  const links = Array.from({ length: 8 }, () => new FakeAnchor())
   const list = {
     ...listenerOn('list'),
     scrollTop: 100,
+    rows: links.map((a) => ({ children: [a] })),
+    get children() { return this.rows },
+    anchors() { return this.rows.map((row) => row.children[0]) },
+    replaceChildren() { this.rows = [] },
+    append(row) { this.rows.push(row) },
     getBoundingClientRect: () => ({ top: 100, bottom: 200 }),
-    querySelectorAll: () => links,
-    querySelector: () => links[0] ?? null,
+    querySelectorAll() { return this.anchors() },
+    querySelector() { return this.anchors()[0] ?? null },
   }
   const status = { textContent: '' }
   const dialog = {
-    dataset: { empty: 'No results.', hint: 'Type to search', countOne: '1 result', countOther: '{n} results' },
-    open: true,
-    closed: false,
+    dataset: { empty: 'No results.', hint: 'Type to search', searching: 'Searching', countOne: '1 result', countOther: '{n} results' },
+    open: false,
     addEventListener: (type, listener) => listeners.set(type, listener),
     querySelector: (selector) => ({ form: listenerOn('form'), '[data-search-close]': listenerOn('close') })[selector] ?? null,
-    close() { this.closed = true; this.open = false },
+    showModal() { this.open = true },
+    // The platform queues `close`; a test fires it through listeners.get('close').
+    close() { this.open = false },
   }
   const opener = new Focusable()
-  opener.addEventListener = () => {}
+  opener.addEventListener = (type, listener) => listeners.set(`opener:${type}`, listener)
   document.querySelector = (selector) => ({
     '[data-search-dialog]': dialog,
     '[data-search-input]': input,
@@ -328,63 +398,147 @@ function searchHarness() {
     '[data-search-open]': opener,
   })[selector] ?? null
 
-  execute(componentScript('src/components/Search.astro'), {
+  const prev = {
+    HTMLElement: globalThis.HTMLElement,
+    HTMLAnchorElement: globalThis.HTMLAnchorElement,
+    document: globalThis.document,
+    location: globalThis.location,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    window: globalThis.window,
+  }
+  Object.assign(globalThis, {
     HTMLElement: FakeHTMLElement,
     HTMLAnchorElement: FakeAnchor,
     document,
     location: { href: 'https://example.test/', origin: 'https://example.test' },
     requestAnimationFrame: (callback) => frames.push(callback),
-    window: { clearTimeout: () => {}, setTimeout: () => 1 },
+    window: { clearTimeout, setTimeout },
   })
-  return { listeners, document, input, links, list, dialog, opener, frames }
+  const cleanup = () => {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete globalThis[k]
+      else globalThis[k] = v
+    }
+  }
+  const pagefind = {
+    options: async () => {},
+    search: async () => ({ results: results.map((data) => ({ data: async () => data })) }),
+  }
+  mountSearch({ loadModule: async () => pagefind, debounceMs: 0 })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+  return { listeners, document, input, links, list, dialog, opener, status, frames, cleanup, settle }
 }
 
-test('ArrowUp from the search input focuses the last result', () => {
-  const { listeners, document, input, links } = searchHarness()
-  document.activeElement = input
-  let prevented = false
-  listeners.get('keydown')({ key: 'ArrowUp', preventDefault: () => { prevented = true } })
+test('ArrowUp from the search input focuses the last result', async () => {
+  const { listeners, document, input, links, cleanup } = await searchHarness()
+  try {
+    document.activeElement = input
+    let prevented = false
+    listeners.get('keydown')({ key: 'ArrowUp', preventDefault: () => { prevented = true } })
 
-  assert.equal(prevented, true)
-  assert.equal(document.activeElement, links.at(-1))
+    assert.equal(prevented, true)
+    assert.equal(document.activeElement, links.at(-1))
+  } finally {
+    cleanup()
+  }
 })
 
-test('Enter in the search field moves to the first result and keeps the dialog open', () => {
-  const { listeners, document, input, links, dialog, opener } = searchHarness()
-  document.activeElement = input
-  const submit = listeners.get('form:submit')
-  assert.ok(submit, 'Enter must be handled before the dialog form can submit')
-  let prevented = false
-  submit({ preventDefault: () => { prevented = true } })
-  assert.equal(prevented, true)
-  assert.equal(dialog.closed, false)
-  assert.equal(document.activeElement, links[0])
+test('Enter in the search field moves to the first result and keeps the dialog open', async () => {
+  const results = [
+    { url: '/lessons/4-attention/4-2-scaled-dot-product/', excerpt: 'how <mark>attention</mark> weighs', meta: { title: 'Attention' } },
+    { url: '//evil.test/x', excerpt: '<mark>attention</mark>', meta: { title: 'Elsewhere' } },
+  ]
+  const { listeners, document, input, list, dialog, opener, status, cleanup, settle } = await searchHarness({ results })
+  try {
+    opener.focus()
+    listeners.get('opener:click')()
+    assert.equal(dialog.open, true)
+    assert.equal(document.activeElement, input)
 
-  listeners.get('close:click')()
-  assert.equal(dialog.closed, true)
-  assert.equal(document.activeElement, opener)
+    input.value = 'attention'
+    listeners.get('input:input')()
+    await settle()
+    assert.equal(status.textContent, '1 result', 'the protocol-relative result is dropped')
+    const [first] = list.anchors()
+    assert.equal(first.href, 'https://example.test/lessons/4-attention/4-2-scaled-dot-product/')
+
+    const submit = listeners.get('form:submit')
+    assert.ok(submit, 'Enter must be handled before the dialog form can submit')
+    let prevented = false
+    submit({ preventDefault: () => { prevented = true } })
+    assert.equal(prevented, true)
+    assert.equal(dialog.open, true)
+    assert.equal(document.activeElement, first)
+
+    listeners.get('close:click')()
+    assert.equal(dialog.open, false)
+    assert.equal(document.activeElement, opener)
+  } finally {
+    cleanup()
+  }
 })
 
-test('the search result title returns into view after native focus scrolling', () => {
-  const { frames, input, links, list } = searchHarness()
-  const result = links[1]
-  result.focus()
-  result.rowBounds = { top: 80, bottom: 260 }
-  result.titleBounds = { top: 88, bottom: 112 }
-  assert.equal(list.scrollTop, 100)
-  frames.shift()()
-  assert.equal(list.scrollTop, 80)
+test('Escape returns focus in the same keypress, before the queued close event', async () => {
+  const { listeners, document, input, dialog, opener, cleanup } = await searchHarness()
+  try {
+    opener.focus()
+    listeners.get('opener:click')()
+    assert.equal(document.activeElement, input)
+    listeners.get('keydown')({ key: 'Escape', preventDefault: () => {} })
+    assert.equal(dialog.open, false)
+    assert.equal(document.activeElement, opener)
+    input.focus()
+    listeners.get('close')()
+    assert.equal(document.activeElement, input, 'the queued close event must not move focus a second time')
+  } finally {
+    cleanup()
+  }
+})
 
-  result.focus()
-  result.rowBounds = { top: 180, bottom: 360 }
-  result.titleBounds = { top: 188, bottom: 212 }
-  frames.shift()()
-  assert.equal(list.scrollTop, 160)
+test('typing leaves the status standing until the debounce settles', async () => {
+  const { listeners, input, status, cleanup, settle } = await searchHarness()
+  try {
+    listeners.get('opener:click')()
+    await settle()
+    assert.equal(status.textContent, 'Type to search')
+    input.value = 'at'
+    listeners.get('input:input')()
+    await settle()
+    assert.equal(status.textContent, 'No results.')
+    input.value = 'a'
+    listeners.get('input:input')()
+    assert.equal(status.textContent, 'No results.', 'a keystroke alone does not rewrite the status')
+    await settle()
+    assert.equal(status.textContent, 'Type to search')
+  } finally {
+    cleanup()
+  }
+})
 
-  result.focus()
-  input.focus()
-  frames.shift()()
-  assert.equal(list.scrollTop, 160)
+test('the search result title returns into view after native focus scrolling', async () => {
+  const { frames, input, links, list, cleanup } = await searchHarness()
+  try {
+    const result = links[1]
+    result.focus()
+    result.rowBounds = { top: 80, bottom: 260 }
+    result.titleBounds = { top: 88, bottom: 112 }
+    assert.equal(list.scrollTop, 100)
+    frames.shift()()
+    assert.equal(list.scrollTop, 80)
+
+    result.focus()
+    result.rowBounds = { top: 180, bottom: 360 }
+    result.titleBounds = { top: 188, bottom: 212 }
+    frames.shift()()
+    assert.equal(list.scrollTop, 160)
+
+    result.focus()
+    input.focus()
+    frames.shift()()
+    assert.equal(list.scrollTop, 160)
+  } finally {
+    cleanup()
+  }
 })
 
 test('scroll wrappers are named focusable regions only while they overflow', () => {
@@ -461,9 +615,12 @@ function themeHarness({ stored, setItem }) {
   return { attributes, group, inputs, listeners, removed, root, status, store, windowListeners }
 }
 
-test('a corrupt stored theme falls back to auto and is cleared', () => {
+// Loading the page writes nothing, so a prerendered page cannot either: every
+// reader (pre-paint, this script, the storage event) maps the value to auto.
+test('a corrupt stored theme falls back to auto without a write on load', () => {
   const theme = themeHarness({ stored: 'purple' })
-  assert.deepEqual(theme.removed, ['ldd-theme'])
+  assert.deepEqual(theme.removed, [])
+  assert.equal(theme.store.get('ldd-theme'), 'purple')
   assert.equal(theme.root.dataset.theme, undefined)
   assert.deepEqual(theme.inputs.map((input) => input.checked), [false, true, false])
 })

@@ -185,11 +185,11 @@ Two rules the geometry has already broken once each:
 **6. The CSP lives on one `_headers` line with a hard 2,000-character limit.**
 Cloudflare *drops* a `_headers` line above 2,000 characters, and the site then
 serves **no CSP at all** — silently, with every local gate green. The line is at
-559 characters since 0.9: `build.inlineStylesheets: 'never'` and
+505 characters since 0.20: `build.inlineStylesheets: 'never'` and
 `vite.build.assetsInlineLimit: 0` (astro.config.mjs) make every component
-stylesheet and processed script a hashed file, so only the two `is:inline`
-scripts (theme pre-paint, Pagefind loader) and one `is:inline` style are
-hashed. That style is the cross-document view-transition opt-in, and it must
+stylesheet and processed script a hashed file, so only one `is:inline`
+script (theme pre-paint) and one `is:inline` style are hashed; the Pagefind
+loader became part of the bundled search module in 0.20. That style is the cross-document view-transition opt-in, and it must
 stay inline and first in `<head>`: Chromium reads the incoming page's opt-in
 when it reveals it, and with the rule only in the linked stylesheet most
 navigations aborted ("ViewTransition opt-in disabled"; measured 0–2 of 8,
@@ -340,6 +340,34 @@ argument. Do not add `main` or bindings to `wrangler.jsonc`.
   its first API call under Bun.
 - Smart Placement stays off: static assets already serve from the nearest
   location, and there is no Worker to place.
+- **Same-site navigations are prefetched and prerendered by Speculation
+  Rules** (since 0.20): `gen-headers.mjs` adds `Speculation-Rules:
+  "/speculation.json"` to `/*`, detaches it from `/_astro/*`, `/pagefind/*`
+  and `/og/*`, and serves `public/speculation.json` as
+  `application/speculationrules+json` (a browser ignores any other type).
+  Both run at `moderate` eagerness (hover or pointer-down); prerender
+  excludes `/explore/` (three.js) and non-page URLs. A header, not an inline
+  `<script type="speculationrules">`, because that would cost a CSP hash.
+  `verify:live` checks the header and the media type on the target.
+  The header belongs on documents only: `gen-headers.mjs` detaches it from
+  every non-HTML file it finds in `dist/`, and `verify:live` checks
+  `robots.txt` on the target.
+- **A prerendered page writes nothing until it is shown.** Hovering a link must
+  not record a visit or touch completion. The teach-back and the quiz write
+  only on input, and the theme toggle never writes on load (a corrupt value
+  stays and reads as "auto" everywhere); a script that writes on load checks
+  `document.prerendering` and finishes on `prerenderingchange`.
+  `Lesson.astro` gates its writes on its own activation
+  flag, because the teach-back's activation event reaches it first
+  (`docs/models/LessonCompletion.tla`, and the unit test named after its
+  counterexample). The sky waits for activation before it probes WebGL.
+  A new script that writes storage follows the same rule.
+- **No Early Hints.** Only Cloudflare's Pages documentation says `_headers`
+  `Link` preloads become a 103; the Workers Static Assets headers page never
+  mentions Early Hints (read 2026-11-29). No `Link` header is sent until a
+  live request shows a 103 from this Worker.
+- **`! Header` removes only what an earlier rule added**, so the `/*` rule
+  stays first in `_headers` and each detach follows it.
 - Asset limits: 100,000 files per version, 25 MiB each. The build emits ~770
   files, 239 of them PNGs (a social card per page plus the logo).
 - `not_found_handling: "404-page"` needs a real `404.html` to resolve to.

@@ -213,6 +213,8 @@ async function producerFailures(browser, base) {
   }
 }
 
+const CONCURRENCY = Math.max(1, Number(process.env.LEARNING_STATE_CONCURRENCY ?? 8))
+
 async function learningStateFailures(browserName, base) {
   const browser = await ENGINES[browserName].launch()
   try {
@@ -221,11 +223,23 @@ async function learningStateFailures(browserName, base) {
     await page.goto(base + ROUTE)
     const lines = await completionLines(page)
     await context.close()
-    const results = []
-    for (const testCase of cases()) results.push(await runCase(browser, base, testCase, lines))
+
+    const queue = cases()
+    const results = new Array(queue.length)
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const index = cursor++
+        results[index] = await runCase(browser, base, queue[index], lines)
+      }
+    }
+    const [producer] = await Promise.all([
+      producerFailures(browser, base),
+      ...Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker),
+    ])
     return [
       ...results.filter((result) => result.failures.length > 0),
-      ...(await producerFailures(browser, base)).map((failure) => ({ name: 'producer', failures: [failure] })),
+      ...producer.map((failure) => ({ name: 'producer', failures: [failure] })),
     ]
   } finally {
     await browser.close()
@@ -241,9 +255,12 @@ try {
   if (unknown.length) throw new Error('unknown engine(s): ' + unknown.join(', '))
   if (engines.length === 0) throw new Error('no engine selected; unset LEARNING_STATE_BROWSERS for the default')
 
+  const perEngine = await Promise.all(
+    engines.map(async (engine) => ({ engine, failures: await learningStateFailures(engine, base) })),
+  )
   let failed = 0
-  for (const engine of engines) {
-    for (const failure of await learningStateFailures(engine, base)) {
+  for (const { engine, failures } of perEngine) {
+    for (const failure of failures) {
       failed += 1
       console.error(`${engine} · ${failure.name}: ${failure.failures.join('; ')}`)
     }

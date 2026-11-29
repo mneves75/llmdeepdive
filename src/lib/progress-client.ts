@@ -56,6 +56,7 @@ function apply(): void {
 
 apply()
 document.addEventListener('ldd:progress', apply)
+document.addEventListener('prerenderingchange', apply)
 // A page restored from the back/forward cache keeps its old DOM; the reader
 // may have finished a lesson since.
 window.addEventListener('pageshow', (event) => {

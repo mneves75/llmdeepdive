@@ -48,7 +48,7 @@ function pages() {
  * so this fails in CI rather than in production.
  */
 const CSP_LINE_MAX = 1900
-const EXPECTED_INLINE_SCRIPTS = 2
+const EXPECTED_INLINE_SCRIPTS = 1
 const EXPECTED_INLINE_STYLES = 1
 
 test('the Pagefind entry lists its languages in a fixed order', () => {
@@ -59,17 +59,58 @@ test('the Pagefind entry lists its languages in a fixed order', () => {
   assert.deepEqual(languages, [...languages].sort())
 })
 
-test('the CSP header line stays inside the Cloudflare _headers line limit', () => {
+test('every _headers line and rule count stays inside Cloudflare Static Assets limits', () => {
   const headers = readFileSync(join(DIST, '_headers'), 'utf8')
-  const line = headers.split('\n').find((l) => l.includes('Content-Security-Policy:'))
+  const lines = headers.split('\n')
+  const line = lines.find((l) => l.includes('Content-Security-Policy:'))
   assert.ok(line, 'dist/_headers is missing Content-Security-Policy')
-  assert.ok(
-    line.length <= CSP_LINE_MAX,
-    `CSP line is ${line.length} chars, over the ${CSP_LINE_MAX} ceiling. Cloudflare ` +
-      'drops a _headers line above 2000 chars and the site then serves NO CSP, ' +
-      'silently. Reduce distinct inline scripts/styles — each new inline <style> ' +
-      'costs ~110 chars because its hash goes into both style-src and style-src-elem.',
-  )
+  for (const [idx, l] of lines.entries()) {
+    assert.ok(
+      l.length <= CSP_LINE_MAX,
+      `dist/_headers line ${idx + 1} is ${l.length} chars, over the ${CSP_LINE_MAX} ceiling (Cloudflare drops lines over 2,000).`,
+    )
+  }
+  const rules = lines.filter((l) => l.length > 0 && !l.startsWith('#') && !l.startsWith(' '))
+  assert.ok(rules.length <= 90, `dist/_headers has ${rules.length} rules; Cloudflare allows at most 100`)
+  assert.match(headers, /^  Speculation-Rules: "\/speculation\.json"$/m)
+  // `! Header` removes only what an earlier rule added: /* must come first.
+  assert.equal(rules[0], '/*', `the first _headers rule is ${rules[0]}`)
+  // The rule set belongs on documents only: every response that is not HTML
+  // detaches it, by folder or by its own path.
+  const looseFiles = []
+  const walkLoose = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      const rel = '/' + relative(DIST, full).split(sep).join('/')
+      if (['/_astro', '/pagefind', '/og'].includes(rel)) continue
+      if (statSync(full).isDirectory()) walkLoose(full)
+      else if (!entry.endsWith('.html') && rel !== '/_headers') looseFiles.push(rel)
+    }
+  }
+  walkLoose(DIST)
+  assert.ok(looseFiles.includes('/robots.txt') && looseFiles.includes('/speculation.json'), `walk found ${looseFiles.join(', ')}`)
+  for (const path of ['/_astro/*', '/pagefind/*', '/og/*', ...looseFiles]) {
+    assert.match(headers, new RegExp(`^${path.replace(/[*/.]/gu, '\\$&')}\\n(?: {2}.*\\n)*? {2}! Speculation-Rules$`, 'mu'), `${path} must detach Speculation-Rules`)
+  }
+  assert.match(headers, /^\/speculation\.json\n(?: {2}.*\n)*? {2}Content-Type: application\/speculationrules\+json$/mu)
+  const spec = JSON.parse(readFileSync(join(DIST, 'speculation.json'), 'utf8'))
+  assert.ok(Array.isArray(spec.prefetch) && Array.isArray(spec.prerender))
+  // The explorer owns a WebGL stage and a 3D import; a hover must never
+  // start one in a hidden page, in either locale.
+  const prerenderRules = JSON.stringify(spec.prerender)
+  for (const path of ['/explore', '/explore/*', '/pt-br/explore', '/pt-br/explore/*']) {
+    assert.ok(prerenderRules.includes(`{"not":{"href_matches":"${path}"}}`), `prerender must exclude ${path}`)
+  }
+})
+
+// docs/models/LessonCompletion.tla assumes this order: on activation the
+// teach-back hydrates before the lesson re-reads it.
+test('lesson pages run TeachBack and LessonQuiz before the Lesson layout script', () => {
+  const lesson = readFileSync(join(DIST, 'lessons/4-transformer/4.1-attention-is-all-you-need-in-context/index.html'), 'utf8')
+  const order = [...lesson.matchAll(/<script type="module" src="\/_astro\/(\w+)\.astro_astro_type_script/gu)].map((m) => m[1])
+  const at = (name) => order.indexOf(name)
+  assert.ok(at('TeachBack') >= 0 && at('LessonQuiz') >= 0 && at('Lesson') >= 0, order.join(', '))
+  assert.ok(at('TeachBack') < at('Lesson') && at('LessonQuiz') < at('Lesson'), order.join(', '))
 })
 
 test('generated headers enforce the security policy for built HTML', () => {
