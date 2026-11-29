@@ -26,6 +26,9 @@ class ParseSupplierInvoice(unittest.TestCase):
             "Hello\nSubject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00",
             "Subject: Invoice for PO-1001\nSubject: Invoice for PO-1002\n40 x USD 12.50 = USD 500.00",
             "Subject: Invoice for PO-1001\n1 x USD 1,2.00 = USD 1,2.00",
+            "Subject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00\n40 x EUR 12.50 = EUR 500.00",
+            "Subject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00.99",
+            "Subject: Invoice for PO-1001\n40 x USD 12.50 = USD 500.00\nTotal = 999.00",
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 parse_supplier_invoice(bad)

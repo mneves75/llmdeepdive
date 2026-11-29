@@ -41,7 +41,7 @@ _OPENER = urllib.request.build_opener(_NoRedirect())
 def _parse_reply(raw: bytes) -> ModelReply:
     try:
         payload = json.loads(raw)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return ModelReply(error="protocol: reply is not JSON")
     if not isinstance(payload, dict):
         return ModelReply(error="protocol: reply must be a JSON object")

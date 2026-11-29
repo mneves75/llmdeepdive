@@ -77,6 +77,7 @@ class ModelSecurity(unittest.TestCase):
     def test_unexpected_json_shapes_return_protocol_errors(self):
         model = OpenAICompatibleModel(self.base, model="m")
         bad_payloads = [
+            b"\xff\xfe",
             b"[]",
             b"null",
             b"{}",

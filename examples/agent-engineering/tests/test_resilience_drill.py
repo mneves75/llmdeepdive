@@ -105,6 +105,24 @@ class Drill(unittest.TestCase):
                            service=ChaosService(self.accounts_payable, calm), breaker=breaker, clock=lambda: NOW, principal=BUYER)
         self.assertEqual(report.items[0].label, "complete")
 
+    def test_another_tenant_batch_never_delivers_pending_outbox_of_tenant_a(self):
+        calm = dataclasses.replace(self.chaos, provider_down_for=frozenset(), lost_reply_after_write=frozenset())
+        store = CheckpointStore(self.path)
+        self.addCleanup(store.close)
+        breaker_a = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        breaker_b = CircuitBreaker(threshold=2, open_for=timedelta(minutes=5), clock=lambda: NOW)
+        tenant_b = Principal(user_id="u-buyer-2", tenant_id="tenant-b", roles=frozenset({"buyer"}))
+        with self.assertRaises(SimulatedCrash):
+            run_batch("crash-a", ["PO-1001"], model=ChaosModel(calm), store=store,
+                      service=ChaosService(self.accounts_payable, calm), breaker=breaker_a,
+                      clock=lambda: NOW, principal=BUYER, crash_after="PO-1001")
+        self.assertEqual(len(store.outbox("pending", tenant_id="tenant-a")), 1)
+        run_batch("batch-b", ["PO-1001"], model=ChaosModel(calm), store=store,
+                  service=ChaosService(self.accounts_payable, calm), breaker=breaker_b,
+                  clock=lambda: NOW, principal=tenant_b)
+        self.assertEqual(len(store.outbox("pending", tenant_id="tenant-a")), 1)
+        self.assertEqual(self.accounts_payable.invoices, {})
+
 
 if __name__ == "__main__":
     unittest.main()

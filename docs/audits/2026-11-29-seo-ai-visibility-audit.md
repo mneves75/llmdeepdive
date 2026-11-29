@@ -269,7 +269,7 @@ Leitura direta realizada em `/` (`/pt-br/`), `0.1-what-is-a-language-model`, `4.
 | **2** | Meta descriptions desatualizadas na Home e Índice de Trilhas (omitem Agentes e Engenharia de IA) | Reduz CTR e relevância para buscas de agentes e produção (Partes 2 e 3) | Atualizar `description` em `src/pages/{,pt-br/}{index,tracks/index}.astro` | `https://llmdeepdive.com/` | 4 | **Corrigido em `v0.21.0`** |
 | **2** | 72 âncoras `<a data-continue-link>` vazias no HTML bruto em `<main>` | Links sem texto prejudicam acessibilidade e semântica de âncora para crawlers sem JS | Preencher fallback estático com posição e título da 1ª aula em `Home.astro:369` e `TrackPage.astro:58` | `https://llmdeepdive.com/tracks/4-transformer/` | 72 | **Corrigido em `v0.21.0`** |
 | **2** | `/explore/` e `/roadmap/` com < 3 links de entrada dentro de `<main>` | Páginas estratégicas recebem menos sinal editorial interno do que deveriam | Adicionar links contextuais com âncoras únicas em `TracksIndex.astro`, `TrackPage.astro` e `NotFound.astro` | `https://llmdeepdive.com/explore/` | 4 | **Corrigido em `v0.21.0`** |
-| **2** | `CLS = 0.0347` em `/explore/` Desktop (`ol.stage__key` sai do fluxo ao carregar WebGL) | Degrada estabilidade visual de página estratégica interativa | Estabilizar posicionamento de `.stage__key` em `Explorer.astro` para `CLS = 0.0000` | `https://llmdeepdive.com/explore/` | 2 | **Corrigido em `v0.21.0`** |
+| **2** | `CLS = 0.0347` em `/explore/` Desktop (`ol.stage__key` sai do fluxo ao carregar WebGL) | Degrada estabilidade visual de página estratégica interativa | Estabilizar posicionamento de `.stage__key` em `Explorer.astro` | `https://llmdeepdive.com/explore/` | 2 | **Corrigido em `v0.21.0`** (`0.03466` → `0.00067` desktop; `0.0000` mobile) |
 | **3** | `<h2 id="search-title">` no `<header>` antes do `<h1>` em todo o site | Quebra a hierarquia de headings (H2 antes de H1) em todas as rotas | Trocar `<h2>` por `<p class="search__heading">` em `Search.astro:48` | `https://llmdeepdive.com/` | 556 | **Corrigido em `v0.21.0`** |
 | **3** | 11 aulas com `<title>` acima de 600px (até 812px / 94 caracteres) | Truncamento no snippet do Google cortando a marca e termos finais | Encurtar os títulos mais longos nos `.mdx` mantendo a palavra-chave no início e atualizando `updated` | `https://llmdeepdive.com/pt-br/lessons/1-text-to-tensors/1.4-sentencepiece-byte-level-token-counts/` | 11 | **10/11 corrigidos em `v0.21.0`** (`27.1` pt-BR mantido por especificação congelada em `engineering-content.test.mjs`, 63 chars) |
 | **3** | URLs sem barra final retornam `HTTP 307` em vez de `301` | Sinais canônicos mais fracos quando links externos apontam sem `/` final | Criar Redirect Rule `301` na zona Cloudflare para rotas HTML sem barra final | `https://llmdeepdive.com/tracks` | Todas rotas HTML | **Ação no painel Cloudflare** |
@@ -283,9 +283,9 @@ Leitura direta realizada em `/` (`/pt-br/`), `0.1-what-is-a-language-model`, `4.
 4. Atualizar meta descriptions das 4 páginas estratégicas principais (**feito em `v0.21.0`**).
 5. Reforçar malha interna em `<main>` para `/explore/` e `/roadmap/` com âncoras exatas únicas (**feito em `v0.21.0`**).
 6. Eliminar as 72 âncoras vazias em `data-continue-link` (**feito em `v0.21.0`**).
-7. Zerar o `CLS` em `/explore/` (**feito em `v0.21.0`**).
+7. Reduzir o `CLS` em `/explore/` de `0.03466` para `0.00067` no desktop e `0.0000` no mobile (**feito em `v0.21.0`**).
 8. Corrigir o `<h2>` no `<header>` em todas as 556 páginas (**feito em `v0.21.0`**).
-9. Ajustar os 11 `<title>` acima de 600px (**feito em `v0.21.0`**).
+9. Ajustar 10 de 11 `<title>` acima de 600px — mantendo `27.1` pt-BR por especificação congelada (**feito em `v0.21.0`**).
 10. Configurar Redirect Rule `301` na Cloudflare para barra final e executar a Etapa 9 (Search Console + SERP + backlinks).
 
 *Lembrete de método: otimize cada página estratégica uma única vez, bem feito, e aguarde ~3 meses antes de julgar o efeito orgânico.*

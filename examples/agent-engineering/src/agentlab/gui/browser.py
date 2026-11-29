@@ -8,6 +8,8 @@ test controls the browser, the context's device scale factor and cleanup.
 from __future__ import annotations
 
 import hashlib
+import shutil
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -135,8 +137,11 @@ def download_report(page: Page, press: Callable[[], object], *, period: str, fol
             temp_path = None  # remote Playwright sessions transfer via save_as() below
         if temp_path is not None and temp_path.exists() and temp_path.stat().st_size > MAX_REPORT_BYTES:
             raise ReportRejected(f"{temp_path.stat().st_size} bytes is larger than any report")
-        download.save_as(destination)
-        rows = validate_report(destination, period=period)
+        with tempfile.TemporaryDirectory() as staging_dir:
+            staged = Path(staging_dir) / destination.name
+            download.save_as(staged)
+            rows = validate_report(staged, period=period)
+            shutil.move(str(staged), str(destination))
     except ReportRejected as error:
         if destination is not None:
             destination.unlink(missing_ok=True)  # a rejected file must not look like a result later

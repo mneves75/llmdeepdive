@@ -146,9 +146,9 @@ def run_batch(batch_id: str, po_ids: Sequence[str], *, model: ChaosModel, store:
         store.save(advance(checked, "ready"), checked.version, effects=[(idempotency_key(run_id, "create_invoice"), draft)])
         if po_id == crash_after:
             raise SimulatedCrash(f"crashed after committing {run_id}")
-    deliver_pending(store, service)
-    reconcile(store, service)
-    deliver_pending(store, service)  # effects reconciliation found were never written
+    deliver_pending(store, service, tenant_id=principal.tenant_id)
+    reconcile(store, service, tenant_id=principal.tenant_id)
+    deliver_pending(store, service, tenant_id=principal.tenant_id)  # effects reconciliation found were never written
     for po_id in po_ids:
         if po_id not in results:
             run_id = _batch_run_id(principal.tenant_id, batch_id, po_id)
