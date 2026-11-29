@@ -252,7 +252,8 @@ edge. `scripts/bench.mjs` reports server time and wire time separately, because
 conflating them is how a benchmark starts lying:
 
 ```bash
-export BENCH_STAGING_URL=https://<your-staging-worker>.workers.dev
+# Staging has workers_dev: false by default; supply a temporary staging host when benchmarking staging.
+export BENCH_STAGING_URL=https://<your-staging-host>
 pnpm bench --target staging --iter 20
 pnpm bench --target staging --self-test   # must fail; proves the gate works
 ```
