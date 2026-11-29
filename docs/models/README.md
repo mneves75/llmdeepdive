@@ -5,7 +5,7 @@ models the shipped code and is checked by TLC; each has a control that puts a
 known bug back and must make TLC fail. A model with no failing control proves
 nothing about its own invariants.
 
-Run (Java 17+, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases) v1.8.0):
+Run (Java 17+, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases) from the `v1.8.0` release, whose manifest reads `Implementation-Version: 2.0 2026-11-28`, rev `40a7882`):
 
 ```bash
 java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers auto -config SearchMachine.small.cfg SearchMachine.tla

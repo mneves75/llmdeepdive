@@ -615,9 +615,12 @@ function themeHarness({ stored, setItem }) {
   return { attributes, group, inputs, listeners, removed, root, status, store, windowListeners }
 }
 
-test('a corrupt stored theme falls back to auto and is cleared', () => {
+// Loading the page writes nothing, so a prerendered page cannot either: every
+// reader (pre-paint, this script, the storage event) maps the value to auto.
+test('a corrupt stored theme falls back to auto without a write on load', () => {
   const theme = themeHarness({ stored: 'purple' })
-  assert.deepEqual(theme.removed, ['ldd-theme'])
+  assert.deepEqual(theme.removed, [])
+  assert.equal(theme.store.get('ldd-theme'), 'purple')
   assert.equal(theme.root.dataset.theme, undefined)
   assert.deepEqual(theme.inputs.map((input) => input.checked), [false, true, false])
 })

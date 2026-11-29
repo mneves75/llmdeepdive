@@ -349,10 +349,13 @@ argument. Do not add `main` or bindings to `wrangler.jsonc`.
   excludes `/explore/` (three.js) and non-page URLs. A header, not an inline
   `<script type="speculationrules">`, because that would cost a CSP hash.
   `verify:live` checks the header and the media type on the target.
+  The header belongs on documents only: `gen-headers.mjs` detaches it from
+  every non-HTML file it finds in `dist/`, and `verify:live` checks
+  `robots.txt` on the target.
 - **A prerendered page writes nothing until it is shown.** Hovering a link must
   not record a visit or touch completion. The teach-back and the quiz write
-  only on input, and the theme toggle's one load-time write drops a corrupt
-  value that reads as "auto" either way; a script that writes on load checks
+  only on input, and the theme toggle never writes on load (a corrupt value
+  stays and reads as "auto" everywhere); a script that writes on load checks
   `document.prerendering` and finishes on `prerenderingchange`.
   `Lesson.astro` gates its writes on its own activation
   flag, because the teach-back's activation event reaches it first

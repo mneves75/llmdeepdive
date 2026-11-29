@@ -13,17 +13,17 @@ measured on the release build or against production 0.19.0 on 2026-11-29.
 ### Added
 
 - **Same-site navigations are prefetched and prerendered (Speculation Rules):**
-  - The `/*` header rule sends `Speculation-Rules: "/speculation.json"`; `/_astro/*`, `/pagefind/*` and `/og/*` detach it, and the rule set is served as `application/speculationrules+json`. Using a header, not an inline `<script type="speculationrules">`, costs no CSP hash.
+  - The `/*` header rule sends `Speculation-Rules: "/speculation.json"`; `/_astro/*`, `/pagefind/*`, `/og/*` and every other non-HTML file in `dist/` (each by its own rule, found by walking the build) detach it, and the rule set is served as `application/speculationrules+json`. Using a header, not an inline `<script type="speculationrules">`, costs no CSP hash.
   - Prefetch and prerender run at `moderate` eagerness, on hover or pointer-down. Prerender excludes `/explore/` (three.js) and non-page URLs.
-  - A prerendered page writes nothing to `localStorage` until it is shown, so hovering a link never records a visit. The sky waits for activation before it probes WebGL.
+  - A prerendered page writes nothing to `localStorage` until it is shown, so hovering a link never records a visit. The sky waits for activation before it probes WebGL. The theme control no longer deletes an unrecognised stored value on load; every reader already treats one as "auto".
   - Proved in real Chromium without DevTools attached, which disables prerendering:
     - the lesson was fetched with `Sec-Purpose: prefetch;prerender` and booted with `document.prerendering`;
     - storage was unchanged 4 s into the prerender;
     - a click activated it (`activationStart` ≈ 11.97 s);
     - the completion survived and the visit was recorded.
   - A control build with the unguarded 0.19 behaviour wrote `ldd:last:en` while hidden and failed the check. On the home page, three.js was fetched only after activation.
-  - `pnpm verify:live` now checks the served `Speculation-Rules` header and the rule set's media type. Its `--self-test` plants both defects (32 on production, up from 30).
-- **TLA+ models of the two implicit state machines** (`docs/models/`, checked with TLC 1.8.0):
+  - `pnpm verify:live` now checks the served `Speculation-Rules` header on HTML, its absence on `robots.txt`, and the rule set's media type. Its `--self-test` plants all three defects (33 on production, up from 30).
+- **TLA+ models of the two implicit state machines** (`docs/models/`, checked with the TLC from the tlaplus `v1.8.0` release asset, build `2.0 2026-11-28`, rev `40a7882`):
   - `LessonCompletion.tla`: completion across prerender, activation, reloads and a second tab. Results by mode:
 
     | Mode | Result |
@@ -38,7 +38,7 @@ measured on the release build or against production 0.19.0 on 2026-11-29.
 
 - **A prerendered lesson could withdraw a completion another tab had just recorded.** TLC found it. Under a `document.prerendering` guard, the teach-back's activation event reaches the lesson first, which then syncs against a stale quiz answer. `Lesson.astro` now gates its writes on its own activation flag. The counterexample is a unit test, with mutation controls for both the racy guard and the missing guard.
 - **Search Escape returns focus in the same keypress.** Before, focus came back only from the queued close event, which WebKit could lose to the next keystroke. Status no longer flickers to the hint while a query debounces, and a query that breaks the index drops the cached module.
-- **The home sampling experiment no longer shifts the page when its slider appears.** Production 0.19.0 logged a layout-shift sum of 0.036 at 1280 px and 0.0067 at 320 px; this build logs none. The rendered experiment is pixel-identical to production at 1280 and 320 px, with JavaScript on and off.
+- **The home page no longer shifts while it loads.** In Chromium, production 0.19.0 sums to about 0.032 of layout shift at 1280 px in three runs of three (the hero and the sampling experiment move when its slider appears), and up to 0.003 at 320 px in one run of three (the masthead actions); this build logs no shift in any of six runs. The rendered experiment is pixel-identical to production at 1280 and 320 px, with JavaScript on and off.
 
 ### Changed
 

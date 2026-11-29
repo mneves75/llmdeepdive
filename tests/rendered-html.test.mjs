@@ -75,8 +75,22 @@ test('every _headers line and rule count stays inside Cloudflare Static Assets l
   assert.match(headers, /^  Speculation-Rules: "\/speculation\.json"$/m)
   // `! Header` removes only what an earlier rule added: /* must come first.
   assert.equal(rules[0], '/*', `the first _headers rule is ${rules[0]}`)
-  for (const path of ['/_astro/*', '/pagefind/*', '/og/*']) {
-    assert.match(headers, new RegExp(`^${path.replace(/[*/]/gu, '\\$&')}\\n(?: {2}.*\\n)*? {2}! Speculation-Rules$`, 'mu'), `${path} must detach Speculation-Rules`)
+  // The rule set belongs on documents only: every response that is not HTML
+  // detaches it, by folder or by its own path.
+  const looseFiles = []
+  const walkLoose = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      const rel = '/' + relative(DIST, full).split(sep).join('/')
+      if (['/_astro', '/pagefind', '/og'].includes(rel)) continue
+      if (statSync(full).isDirectory()) walkLoose(full)
+      else if (!entry.endsWith('.html') && rel !== '/_headers') looseFiles.push(rel)
+    }
+  }
+  walkLoose(DIST)
+  assert.ok(looseFiles.includes('/robots.txt') && looseFiles.includes('/speculation.json'), `walk found ${looseFiles.join(', ')}`)
+  for (const path of ['/_astro/*', '/pagefind/*', '/og/*', ...looseFiles]) {
+    assert.match(headers, new RegExp(`^${path.replace(/[*/.]/gu, '\\$&')}\\n(?: {2}.*\\n)*? {2}! Speculation-Rules$`, 'mu'), `${path} must detach Speculation-Rules`)
   }
   assert.match(headers, /^\/speculation\.json\n(?: {2}.*\n)*? {2}Content-Type: application\/speculationrules\+json$/mu)
   const spec = JSON.parse(readFileSync(join(DIST, 'speculation.json'), 'utf8'))

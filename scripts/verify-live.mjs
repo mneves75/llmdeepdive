@@ -119,6 +119,11 @@ async function headerFailures(base, production, selfTest) {
   const ruleSet = await fetchRetrying(`${base}/speculation.json`)
   const servedType = ruleSet.headers.get('content-type')?.split(';')[0]?.trim()
   if (servedType !== ruleType) failures.push(`speculation.json served as ${servedType ?? 'nothing'}, expected ${ruleType}`)
+  // Every non-HTML file detaches the rule set; robots.txt stands for them all.
+  const plainRules = (await fetchRetrying(`${base}/robots.txt`)).headers.get('speculation-rules')
+  if (selfTest ? plainRules === null : plainRules !== null) {
+    failures.push(`robots.txt served with Speculation-Rules ${plainRules ?? 'none'}, expected ${selfTest ? 'a value (self-test)' : 'none'}`)
+  }
   if (response.headers.get('content-encoding') !== encoding) {
     failures.push(`HTML served with content-encoding ${response.headers.get('content-encoding') ?? 'none'}, expected ${encoding}`)
   }
@@ -241,6 +246,7 @@ try {
       ['a wrong content encoding', ['expected self-test']],
       ['a wrong Speculation-Rules header', ['HTML served with Speculation-Rules', '; self-test']],
       ['a wrong rule-set media type', ['speculation.json served as', 'expected application/json']],
+      ['a rule set on a non-HTML file', ['robots.txt served with Speculation-Rules', 'self-test']],
       ['edge-injected HTML', ['index.html served to a browser differs']],
       ...(production ? [['a wrong www redirect', ['www: HTTP']]] : []),
       ...Object.keys(ENGINES).flatMap((engine) => [
