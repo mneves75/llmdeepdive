@@ -152,7 +152,16 @@ const WEBSITE_ID = `${SITE}/#website`
 export const LOGO = { path: '/og/logo.png', size: 512 } as const
 export const AUTHOR_NAME = 'Marcus Neves'
 export const AUTHOR_URL = 'https://mvneves.dev/'
+export const AUTHOR_URL_PT = 'https://mvneves.dev/pt-br/'
+export const AUTHOR_RECOMMENDATIONS = 'https://mvneves.dev/recommendations/'
+export const AUTHOR_RECOMMENDATIONS_PT = 'https://mvneves.dev/pt-br/recommendations/'
+export const AUTHOR_CONTACT = 'https://mvneves.dev/contact/'
+export const AUTHOR_CONTACT_PT = 'https://mvneves.dev/pt-br/contact/'
 export const AUTHOR_GITHUB = 'https://github.com/mneves75'
+export const AUTHOR_LINKEDIN = 'https://www.linkedin.com/in/mvneves'
+export const AUTHOR_X = 'https://x.com/mneves75'
+export const COMMUNITY_CONHECENDO_IA = 'https://conhecendoia.com.br/'
+export const COMMUNITY_OPENCLAW_BR = 'https://openclawclubbrasil.com.br/'
 export const AUTHOR_EMAIL = 'contato@mvneves.dev'
 
 /**
@@ -169,8 +178,11 @@ export const authorNode: LdNode = {
   '@type': 'Person',
   '@id': AUTHOR_ID,
   name: AUTHOR_NAME,
+  jobTitle: 'Software, Data & AI Systems Engineer',
+  description:
+    'Three decades shipping production systems across banking, insurance, telecom, and government; now building native apps, public-data systems, AI products, and tools for coding agents.',
   url: `${SITE}/about/`,
-  sameAs: [AUTHOR_URL, AUTHOR_GITHUB],
+  sameAs: [AUTHOR_URL, AUTHOR_GITHUB, AUTHOR_LINKEDIN, AUTHOR_X, COMMUNITY_CONHECENDO_IA],
 }
 
 /** On every page; the Article's publisher points at it by `@id`. */
@@ -181,7 +193,7 @@ export const organizationNode: LdNode = {
   url: `${SITE}/`,
   logo: { '@type': 'ImageObject', url: new URL(LOGO.path, SITE).href, width: LOGO.size, height: LOGO.size },
   founder: { '@id': AUTHOR_ID },
-  sameAs: [REPO, AUTHOR_URL],
+  sameAs: [REPO, AUTHOR_URL, AUTHOR_LINKEDIN, AUTHOR_X],
 }
 
 export function aboutPageNode(locale: Locale): LdNode {

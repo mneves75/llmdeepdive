@@ -286,7 +286,9 @@ test('structured data describes each page with Google-supported types only', () 
     assert.equal(article.articleSection, trackOf(route))
     assert.equal(article.isAccessibleForFree, true)
     const author = article.author
-    assert.equal(ids.get(author?.['@id'])?.['@type'], 'Person', `${route}: author must reference the Person node`)
+    const personNode = ids.get(author?.['@id'])
+    assert.equal(personNode?.['@type'], 'Person', `${route}: author must reference the Person node`)
+    assert.ok(Array.isArray(personNode?.sameAs) && personNode.sameAs.includes('https://www.linkedin.com/in/mvneves') && personNode.sameAs.includes('https://x.com/mneves75'), `${route}: Person sameAs must include verified social profiles`)
     assert.deepEqual(
       { type: author['@type'], name: author.name, url: author.url },
       { type: 'Person', name: 'Marcus Neves', url: `${SITE}${localeOf(route) === 'pt-br' ? '/pt-br/about/' : '/about/'}` },
