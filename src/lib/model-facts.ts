@@ -592,3 +592,139 @@ export const TENSORFOLD_BENCHMARKS = {
     },
   },
 } as const
+
+/**
+ * ANEMLL Forge two-Mac TP2 RDMA + GPU/ANE hybrid measurements on Qwen3.8-27B
+ * (Forge C1 quantized coding-adapter build `release_vq3pA_c1` + 5-layer LUT4
+ * GPTQ DFlash 2 drafter), pinned to the MIT-licensed paper and its CSV table
+ * transcriptions in `Anemll/anemll-forge` (`RDMA-tp2` branch, commit
+ * `1f6005666a5e2a7b0e147d9613431319aa2edb08`, dated 2026-11-28).
+ *
+ * Keep hardware, dates and caveats attached wherever these numbers appear:
+ * - Hardware: two Apple M6 Mac minis (32 GB + 24 GB, 12-core GPU + dual 16-core
+ *   ANE, 170 GB/s rated memory bandwidth each = 340 GB/s combined local bus,
+ *   macOS 27.3 build `26C5047e`). Not an M5 Ultra benchmark.
+ * - Transport: one Thunderbolt 4 cable with side-loaded RDMA drivers from
+ *   `Anemll/tb4-rdma-enabler@be00b1a206daf846893e8f00d252b82a99a16baf`
+ *   (Apple TN3205 officially documents RDMA over Thunderbolt 5 on macOS 26.2+).
+ * - Builds: 27 Nov matched comparison (`r20c`, 8,192 / 9,216 draft split) vs
+ *   28 Nov served build (`r20c` + `f89439b`, balanced 8,704 / 8,704 draft split
+ *   and draft-placement study). Most comparisons are single runs (~5% desktop
+ *   variance on Mac 1); the CSVs are transcriptions of the playbook tables
+ *   because raw client outputs were not archived.
+ */
+export const ANEMLL_TP2 = {
+  repo: 'Anemll/anemll-forge',
+  commit: '1f6005666a5e2a7b0e147d9613431319aa2edb08',
+  tb4Repo: 'Anemll/tb4-rdma-enabler',
+  tb4Commit: 'be00b1a206daf846893e8f00d252b82a99a16baf',
+  hfRepo: 'anemll/anemll-forge-qwen3.8-27B-TP2-C1',
+  hfCommit: '0db72ffd889f',
+  hardware: {
+    perMacRatedBandwidthGbS: 170,
+    combinedRatedBandwidthGbS: 340,
+    measuredGpuSoloGbS: 156,
+    measuredAneSoloGbS: 121,
+    measuredCombinedBusGbS: 164,
+    mac1Gb: 32,
+    mac2Gb: 24,
+  },
+  sharding: {
+    ffnMac1Channels: 8192,
+    ffnMac2Channels: 9216,
+    hadamardBlockWidth: 1024,
+    ffnImbalanceWaitMs: 1.4,
+    draftBalancedChannels: 8704,
+    vocabHalfRows: 124160,
+    allReducesPerVerify: 128,
+    verify8PayloadKib: 80,
+    verify16PayloadKib: 160,
+    rdmaExchange8UsMin: 19,
+    rdmaExchange8UsMax: 23,
+    rdmaWait8MsMin: 3.05,
+    rdmaWait8MsMax: 5.95,
+    rdmaWait16At2kMsMin: 6.5,
+    rdmaWait16At2kMsMax: 7.9,
+    pass64Layer8MsMin: 55.8,
+    pass64Layer8MsMax: 61.9,
+  },
+  idleSocketSlowdown: {
+    soloLoopUsMin: 566,
+    soloLoopUsMax: 632,
+    idleLocalhostUsMin: 570,
+    idleLocalhostUsMax: 628,
+    idleThunderboltUsMin: 1000,
+    idleThunderboltUsMax: 1062,
+    slowdownFactor: 1.7,
+    helperRecoveredUsMin: 549,
+    helperRecoveredUsMax: 628,
+  },
+  /** Matched 27 Nov cold prefill (`prefill_matched_27nov.csv` / Table 8). */
+  prefillMatched27Nov: [
+    { rungK: 8, promptTokens: 7562, oneMacTokS: 575, twoMacTokS: 1166, speedup: 2.03 },
+    { rungK: 32, promptTokens: 32138, oneMacTokS: 513, twoMacTokS: 1027, speedup: 2.0 },
+    { rungK: 64, promptTokens: 64906, oneMacTokS: 429, twoMacTokS: 880, speedup: 2.05 },
+    { rungK: 96, promptTokens: 97674, oneMacTokS: 354, twoMacTokS: 807, speedup: 2.28 },
+  ] as const,
+  /** Matched 27 Nov thinking-off decode (`decode_summary_27nov.csv` / Table 9). */
+  decodeThinkingOff27Nov: [
+    { rungK: 2, oneMacTokS: 42.44, twoMacTokS: 76.75, weightedSpeedup: 1.81, geomeanSpeedup: 1.74, oneMacAccept: 5.003, twoMacAccept: 5.244 },
+    { rungK: 8, oneMacTokS: 45.06, twoMacTokS: 81.91, weightedSpeedup: 1.82, geomeanSpeedup: 1.88, oneMacAccept: 5.243, twoMacAccept: 5.69 },
+    { rungK: 32, oneMacTokS: 43.83, twoMacTokS: 79.59, weightedSpeedup: 1.82, geomeanSpeedup: 1.71, oneMacAccept: 5.467, twoMacAccept: 5.912 },
+    { rungK: 64, oneMacTokS: 34.85, twoMacTokS: 76.93, weightedSpeedup: 2.21, geomeanSpeedup: 1.94, oneMacAccept: 4.973, twoMacAccept: 6.041 },
+    { rungK: 96, oneMacTokS: 35.18, twoMacTokS: 59.36, weightedSpeedup: 1.69, geomeanSpeedup: 1.96, oneMacAccept: 5.636, twoMacAccept: 5.155 },
+  ] as const,
+  /** Matched 27 Nov thinking-on decode (`decode_summary_27nov.csv` / Table 9). */
+  decodeThinkingOn27Nov: [
+    { rungK: 2, oneMacTokS: 41.1, twoMacTokS: 75.01, weightedSpeedup: 1.83, geomeanSpeedup: 1.82 },
+    { rungK: 8, oneMacTokS: 36.37, twoMacTokS: 65.16, weightedSpeedup: 1.79, geomeanSpeedup: 1.82 },
+    { rungK: 32, oneMacTokS: 31.38, twoMacTokS: 69.07, weightedSpeedup: 2.2, geomeanSpeedup: 2.12 },
+  ] as const,
+  /** 28 Nov 5-layer draft-model placement study (Table 16). */
+  draftPlacement28Nov: {
+    oneAneMs: 7.477,
+    splitTwoAnesMs: 7.38,
+    aneStartupPerCallMsMin: 0.2,
+    aneStartupPerCallMsMax: 0.27,
+    aneTenCallsStartupMsMin: 2.0,
+    aneTenCallsStartupMsMax: 2.5,
+    gpuAttnAneFfnMs: 6.07,
+    sharedBusFfnMsMin: 5.1,
+    sharedBusFfnMsMax: 5.3,
+    gpuTp2MsMin: 4.72,
+    gpuTp2MsMax: 4.95,
+    gpuTp2WithScoringMs: 7.8,
+    dp2TwoBlocksMs: 7.477,
+    dp2PerBlockMs: 3.74,
+  },
+  /** 96K unified-memory accounting (Table 6 & Table 7, GiB). */
+  memory96kGib: {
+    mac1Worker: 3.09,
+    mac1AneWired: 3.36,
+    mac1GpuPageCache: 6.12,
+    mac1Helper: 0.02,
+    mac1ApiServerMin: 2.66,
+    mac1ApiServerMax: 3.25,
+    mac1TotalMin: 15.3,
+    mac1TotalMax: 15.9,
+    mac2Worker: 2.88,
+    mac2AneWired: 3.73,
+    mac2GpuPageCache: 6.49,
+    mac2Helper: 0.02,
+    mac2Total: 13.1,
+    mac2FreeOf24: 8.6,
+  },
+  highlights: {
+    peakCodeTaskTokS: 117.6,
+    peakCodeOneMacTokS: 55.8,
+    peakCodeSpeedup: 2.11,
+    liveFileWriteMinTokS: 69.8,
+    liveFileWriteMaxTokS: 86.0,
+    liveSampledThinkingTokS: 40.4,
+    liveSampledAccept: 3.0,
+    liveDecodeShareMinPct: 93,
+    liveDecodeShareMaxPct: 99,
+    topTokenAgreementPct: 98.02,
+    medianKlDivergence: 0.00003,
+  },
+} as const

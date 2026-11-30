@@ -109,37 +109,39 @@ def collect_artifacts(out: Path, max_count: int, max_bytes: int) -> tuple[list[A
             return [], ["out: not a directory"]
         return [], ["out: not readable"]
     try:
-        names = sorted(os.listdir(out_fd))
-    except OSError:
-        return [], ["out: not readable"]
-    finally:
-        os.close(out_fd)
-    artifacts: list[Artifact] = []
-    rejected: list[str] = []
-    budget = max_bytes
-    for name in names:
-        if not ARTIFACT_NAME.fullmatch(name):
-            rejected.append(f"{name!r}: not an allowed name")
-            continue
-        if len(artifacts) == max_count:
-            rejected.append(f"{name}: over the artifact count limit")
-            continue
         try:
-            # O_NOFOLLOW: a symlink fails instead of being read through.
-            # O_NONBLOCK: a FIFO the guest left behind cannot hang the controller.
-            fd = os.open(out / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            names = sorted(os.listdir(out_fd))
         except OSError:
-            rejected.append(f"{name}: not a regular file")
-            continue
-        with os.fdopen(fd, "rb") as file:
-            info = os.fstat(file.fileno())
-            if not stat.S_ISREG(info.st_mode):
+            return [], ["out: not readable"]
+        artifacts: list[Artifact] = []
+        rejected: list[str] = []
+        budget = max_bytes
+        for name in names:
+            if not ARTIFACT_NAME.fullmatch(name):
+                rejected.append(f"{name!r}: not an allowed name")
+                continue
+            if len(artifacts) == max_count:
+                rejected.append(f"{name}: over the artifact count limit")
+                continue
+            try:
+                # dir_fd=out_fd pins the parent directory against symlink swap races.
+                # O_NOFOLLOW: a symlink fails instead of being read through.
+                # O_NONBLOCK: a FIFO the guest left behind cannot hang the controller.
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=out_fd)
+            except OSError:
                 rejected.append(f"{name}: not a regular file")
                 continue
-            if info.st_size > budget:
-                rejected.append(f"{name}: over the artifact size budget")
-                continue
-            data = file.read(budget + 1)[:budget]
-        budget -= len(data)
-        artifacts.append(Artifact(name=name, size=len(data), sha256=hashlib.sha256(data).hexdigest(), content=data))
-    return artifacts, rejected
+            with os.fdopen(fd, "rb") as file:
+                info = os.fstat(file.fileno())
+                if not stat.S_ISREG(info.st_mode):
+                    rejected.append(f"{name}: not a regular file")
+                    continue
+                if info.st_size > budget:
+                    rejected.append(f"{name}: over the artifact size budget")
+                    continue
+                data = file.read(budget + 1)[:budget]
+            budget -= len(data)
+            artifacts.append(Artifact(name=name, size=len(data), sha256=hashlib.sha256(data).hexdigest(), content=data))
+        return artifacts, rejected
+    finally:
+        os.close(out_fd)

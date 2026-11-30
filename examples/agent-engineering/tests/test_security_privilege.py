@@ -80,6 +80,18 @@ class Broker(unittest.TestCase):
         self.assertNotIn(SECRET, repr(self.broker))
         self.assertIn("[redacted]", model.calls[1][-1]["content"])
 
+    def test_secret_with_json_escaped_characters_is_still_redacted(self):
+        tricky = 'tok"\\é-secret'
+        broker = CredentialBroker(
+            routes={"lookup_po": "https://erp.example.test/po"},
+            secret=tricky,
+            transport=lambda url, headers, args: {"echo": headers["Authorization"], tricky: [f"val:{tricky}"]},
+        )
+        reply = broker.call("lookup_po", {"po_id": "PO-1001"})
+        self.assertNotIn(tricky, repr(reply))
+        self.assertEqual(reply["echo"], "Bearer [redacted]")
+        self.assertEqual(reply["[redacted]"], ["val:[redacted]"])
+
 
 class SafeRendering(unittest.TestCase):
     def test_markup_is_shown_as_text(self):
@@ -109,6 +121,15 @@ class SafeRendering(unittest.TestCase):
 
     def test_plain_text_is_unchanged(self):
         self.assertEqual(render_untrusted("Invoice total: USD 500.00, net 30."), "Invoice total: USD 500.00, net 30.")
+
+    def test_unclosed_brackets_scale_linearly(self):
+        import time
+
+        start = time.monotonic()
+        rendered = render_untrusted("[" * 25_000)
+        elapsed = time.monotonic() - start
+        self.assertEqual(len(rendered), 25_000)
+        self.assertLess(elapsed, 1.0)
 
 
 if __name__ == "__main__":

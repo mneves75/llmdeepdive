@@ -49,14 +49,14 @@ function corpus(locale) {
 
 const corpora = new Map(LOCALES.map((locale) => [locale, corpus(locale)]))
 
-// --- Acceptance 1: 35 tracks and 238 lessons per locale, in three parts -----
+// --- Acceptance 1: 35 tracks and 239 lessons per locale, in three parts -----
 
 for (const locale of LOCALES) {
-  test(`${locale}: 35 tracks and 238 lessons, tracks 14–25 in agents and 26–34 in engineering`, () => {
+  test(`${locale}: 35 tracks and 239 lessons, tracks 14–25 in agents and 26–34 in engineering`, () => {
     const { tracks, lessons } = corpora.get(locale)
     assert.equal(tracks.length, 35)
-    assert.equal(lessons.length, 238)
-    assert.equal(new Set(lessons.map((item) => item.id)).size, 238, 'duplicate lesson id')
+    assert.equal(lessons.length, 239)
+    assert.equal(new Set(lessons.map((item) => item.id)).size, 239, 'duplicate lesson id')
     for (const track of tracks) {
       const expectedPart = NEW_TRACKS.has(track.id) ? 'agents' : ENGINEERING_TRACKS.has(track.id) ? 'engineering' : 'models'
       assert.equal(track.part, expectedPart, `${track.id} part`)
@@ -314,11 +314,11 @@ for (const locale of LOCALES) {
     }
   })
 
-  test(`${locale}: the build holds 238 lesson pages and 35 track pages`, () => {
+  test(`${locale}: the build holds 239 lesson pages and 35 track pages`, () => {
     const base = locale === 'en' ? DIST : join(DIST, 'pt-br')
     const lessonsPages = walkFiles(resolve(base, 'lessons'), new Set(['.html'])).filter((file) => /lessons\/[^/]+\/[^/]+\/index\.html$/u.test(file))
     const trackPages = walkFiles(resolve(base, 'tracks'), new Set(['.html'])).filter((file) => /tracks\/[^/]+\/index\.html$/u.test(file))
-    assert.equal(lessonsPages.length, 238)
+    assert.equal(lessonsPages.length, 239)
     assert.equal(trackPages.length, 35)
   })
 }
@@ -341,12 +341,26 @@ test('progress keys keep the shape that stored first-part progress uses', () => 
 })
 
 test('tracks 0–13 keep their lesson ids and orders', () => {
-  // Progress keys and URLs are the lesson id; the first part must not move.
-  const first = corpora.get('en').lessons.filter((item) => !NEW_TRACKS.has(item.track) && !ENGINEERING_TRACKS.has(item.track))
-  assert.equal(first.length, 130)
-  for (const item of first) {
-    assert.ok(new RegExp(`/${item.track}/${item.id}\\.mdx$`, 'u').test(item.file), `${item.file}: id or track does not match its path`)
-    assert.ok(existsSync(join(DIST, 'lessons', item.track, item.id, 'index.html')), `${item.id}: no built page`)
+  // Progress keys and URLs are the lesson id; the first part must keep its ids and orders in both locales.
+  for (const locale of LOCALES) {
+    const first = corpora.get(locale).lessons.filter((item) => !NEW_TRACKS.has(item.track) && !ENGINEERING_TRACKS.has(item.track))
+    assert.equal(first.length, 131, `${locale}: expected 131 model lessons`)
+    const ordersByTrack = new Map()
+    const base = locale === 'en' ? DIST : join(DIST, locale)
+    for (const item of first) {
+      assert.ok(new RegExp(`/${item.track}/${item.id}\\.mdx$`, 'u').test(item.file), `${item.file}: id or track does not match its path`)
+      const order = scalarField(item.frontmatter, 'order', item.file)
+      const idSuffix = Number(item.id.match(/^\d+\.(\d+)-/u)?.[1])
+      assert.equal(order, idSuffix, `${item.file}: frontmatter order ${order} does not match id ${item.id}`)
+      const list = ordersByTrack.get(item.track) ?? []
+      list.push(order)
+      ordersByTrack.set(item.track, list)
+      assert.ok(existsSync(join(base, 'lessons', item.track, item.id, 'index.html')), `${locale}/${item.id}: no built page`)
+    }
+    for (const [track, orders] of ordersByTrack) {
+      const sorted = [...orders].sort((a, b) => a - b)
+      assert.deepEqual(sorted, sorted.map((_, index) => index + 1), `${locale}/${track}: non-contiguous lesson orders ${sorted.join(', ')}`)
+    }
   }
 })
 

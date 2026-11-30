@@ -11,19 +11,28 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { objectArrayField, splitFrontmatter } from '../scripts/content-utils.mjs'
 
 const LESSONS = 'src/content/lessons'
-const REPO_NAMES = 'ggml-org\\/llama\\.cpp|ml-explore\\/mlx-lm|ml-explore\\/mlx|ddalcu\\/mlx-serve|ashhart\\/TensorFold'
-const PINNED = new RegExp(`github\\.com\\/(${REPO_NAMES})\\/(?:blob|tree|releases\\/tag)\\/([^/"\\s)]+)`, 'gu')
-const BARE_OR_FLOATING = new RegExp(`https?:\\/\\/github\\.com\\/(${REPO_NAMES})(?![\\w.-])(?:\\/(?:blob|tree)\\/(?:main|master|HEAD)\\b|(?!\\/(?:blob|tree|releases\\/tag|discussions|issues|pull)\\/))`, 'gu')
+const REPO_NAMES = 'ggml-org\\/llama\\.cpp|ml-explore\\/mlx-lm|ml-explore\\/mlx|ddalcu\\/mlx-serve|ashhart\\/TensorFold|Anemll\\/anemll-forge|Anemll\\/tb4-rdma-enabler'
+const PINNED = new RegExp(`github\\.com\\/(${REPO_NAMES})\\/(?:blob|tree|releases\\/tag)\\/([^/"\\s)]+)`, 'giu')
+const BARE_OR_FLOATING = new RegExp(`https?:\\/\\/github\\.com\\/(${REPO_NAMES})(?![\\w.-])(?:\\/(?:blob|tree)\\/(?:main|master|HEAD|RDMA-tp2|RDMA)\\b|(?!\\/(?:blob|tree|releases\\/tag|discussions|issues|pull)\\/))`, 'giu')
 
 const EXPECTED_PINS = new Map([
   ['ggml-org/llama.cpp', 'b11380'],
   ['ml-explore/mlx', 'v0.32.3'],
   ['ml-explore/mlx-lm', 'v0.32.0'],
   ['ddalcu/mlx-serve', 'v26.10.1'],
-  ['ashhart/TensorFold', 'v1.2.1'],
+  ['ashhart/tensorfold', 'v1.2.1'],
+  ['anemll/anemll-forge', '1f6005666a5e2a7b0e147d9613431319aa2edb08'],
+  ['anemll/tb4-rdma-enabler', 'be00b1a206daf846893e8f00d252b82a99a16baf'],
 ])
+
+const GLOBAL_PIN_REPOS = [
+  'ashhart/tensorfold',
+  'anemll/anemll-forge',
+  'anemll/tb4-rdma-enabler',
+]
 
 const STRICT_PIN_TRACKS = new Set([
   '11-mac-studio-ultra-and-mlx',
@@ -31,10 +40,11 @@ const STRICT_PIN_TRACKS = new Set([
   '13-llama-cpp-in-depth',
 ])
 
-/** Revisions cited per repository in one text. */
+/** Revisions cited per repository (case-normalized) in one text. */
 function revisionsByRepo(text) {
   const found = new Map()
-  for (const [, repo, revision] of text.matchAll(PINNED)) {
+  for (const [, rawRepo, revision] of text.matchAll(PINNED)) {
+    const repo = rawRepo.toLowerCase()
     const revisions = found.get(repo) ?? new Set()
     revisions.add(revision)
     found.set(repo, revisions)
@@ -82,29 +92,65 @@ test('tracks 11–13 and Home.astro cite only the expected immutable tags and ne
         }
       }
     }
-    // ashhart/TensorFold is pinned to v1.2.1 in every track where it appears (including track 7).
-    const tfRevs = revisionsByRepo(text).get('ashhart/TensorFold')
-    if (tfRevs) {
-      for (const rev of tfRevs) {
-        if (rev !== EXPECTED_PINS.get('ashhart/TensorFold')) violations.push(`${track}: ashhart/TensorFold at ${rev}`)
+    // TensorFold and Anemll repos are pinned everywhere they appear (including tracks 7 and 9).
+    for (const globalRepo of GLOBAL_PIN_REPOS) {
+      const revs = revisionsByRepo(text).get(globalRepo)
+      if (revs) {
+        for (const rev of revs) {
+          if (rev !== EXPECTED_PINS.get(globalRepo)) violations.push(`${track}: ${globalRepo} at ${rev} (expected ${EXPECTED_PINS.get(globalRepo)})`)
+        }
       }
-    }
-    for (const bad of unpinnedRepoUrls(text).filter((url) => url.includes('ashhart/TensorFold'))) {
-      violations.push(`${track}: unpinned TensorFold URL ${bad}`)
+      for (const bad of unpinnedRepoUrls(text).filter((url) => url.toLowerCase().includes(globalRepo))) {
+        violations.push(`${track}: unpinned ${globalRepo} URL ${bad}`)
+      }
     }
   }
 
   for (const surface of ['src/components/Home.astro', 'README.md']) {
     const body = readFileSync(surface, 'utf8')
-    const tfRevs = revisionsByRepo(body).get('ashhart/TensorFold') ?? new Set()
-    if (!tfRevs.has(EXPECTED_PINS.get('ashhart/TensorFold')) || tfRevs.size !== 1) {
-      violations.push(`${surface}: expected ashhart/TensorFold@${EXPECTED_PINS.get('ashhart/TensorFold')}, got ${[...tfRevs].join(', ') || 'none'}`)
-    }
-    for (const bad of unpinnedRepoUrls(body).filter((url) => url.includes('ashhart/TensorFold'))) {
-      violations.push(`${surface}: unpinned TensorFold URL ${bad}`)
+    for (const requiredRepo of ['ashhart/tensorfold', 'anemll/anemll-forge']) {
+      const revs = revisionsByRepo(body).get(requiredRepo) ?? new Set()
+      if (!revs.has(EXPECTED_PINS.get(requiredRepo)) || revs.size !== 1) {
+        violations.push(`${surface}: expected ${requiredRepo}@${EXPECTED_PINS.get(requiredRepo)}, got ${[...revs].join(', ') || 'none'}`)
+      }
+      for (const bad of unpinnedRepoUrls(body).filter((url) => url.toLowerCase().includes(requiredRepo))) {
+        violations.push(`${surface}: unpinned ${requiredRepo} URL ${bad}`)
+      }
     }
   }
   assert.deepEqual(violations, [])
+})
+
+test('lesson 11.6 pins both Anemll repos, couples 96K metrics to labels, and avoids quiz length cues', () => {
+  for (const locale of ['en', 'pt-br']) {
+    const file = `src/content/lessons/${locale}/11-mac-studio-ultra-and-mlx/11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid.mdx`
+    const l116 = readFileSync(file, 'utf8')
+    const revs = revisionsByRepo(l116)
+    for (const requiredRepo of ['anemll/anemll-forge', 'anemll/tb4-rdma-enabler']) {
+      const cited = revs.get(requiredRepo) ?? new Set()
+      assert.deepEqual([...cited], [EXPECTED_PINS.get(requiredRepo)], `${locale} 11.6 must pin ${requiredRepo}`)
+    }
+    assert.match(l116, /M6/u, `${locale} 11.6 must attribute hardware to M6 Mac minis`)
+    assert.match(l116, /Forge C1/u, `${locale} 11.6 must name the Forge C1 quantized coding-adapter build`)
+    assert.match(l116, /TN3205/u, `${locale} 11.6 must cite Apple TN3205 Thunderbolt 5 RDMA support`)
+    assert.match(l116, /1[.,]69[×x]?\s*(?:token-weighted|ponderado)|(?:token-weighted|ponderado)[^.\n]{0,80}1[.,]69/iu, `${locale} 11.6 must couple 1.69x with token-weighted decode`)
+    assert.match(l116, /1[.,]96[×x]?\s*(?:per-task\s+)?(?:geometric mean|média geométrica)|(?:geometric mean|média geométrica)[^.\n]{0,140}1[.,]96/iu, `${locale} 11.6 must couple 1.96x with geometric mean`)
+    assert.match(l116, /1[.,]70/u, `${locale} 11.6 must report the 1.70x idle Thunderbolt socket slowdown`)
+
+    const { frontmatter } = splitFrontmatter(file)
+    const quiz = objectArrayField(frontmatter, 'quiz', file) ?? []
+    assert.equal(quiz.length, 3)
+    const shortestCount = quiz.filter((q) => {
+      const lens = q.options.map((o) => String(o).length)
+      return lens.every((len, idx) => idx === q.correctIndex || len > lens[q.correctIndex])
+    }).length
+    const longestCount = quiz.filter((q) => {
+      const lens = q.options.map((o) => String(o).length)
+      return lens.every((len, idx) => idx === q.correctIndex || len < lens[q.correctIndex])
+    }).length
+    assert.ok(shortestCount <= 1, `${locale} 11.6 quiz has uniquely shortest correct answer in ${shortestCount}/3 items`)
+    assert.ok(longestCount <= 1, `${locale} 11.6 quiz has uniquely longest correct answer in ${longestCount}/3 items`)
+  }
 })
 
 test('201.4 tok/s 8-stream Qwen3.8-27B benchmark is attributed to 64 GB M5 Pro (--parallel 8), not M5 Ultra', () => {
@@ -120,9 +166,10 @@ test('201.4 tok/s 8-stream Qwen3.8-27B benchmark is attributed to 64 GB M5 Pro (
   }
 })
 
-test('the pin reader sees a mixed pin and unpinned/floating URLs (control)', () => {
-  const text = 'https://github.com/ggml-org/llama.cpp/blob/b11380/tools/server/README.md and https://github.com/ggml-org/llama.cpp/tree/b11381/docs'
+test('the pin reader sees a mixed pin, lowercase repo names, and unpinned/floating URLs (control)', () => {
+  const text = 'https://github.com/ggml-org/llama.cpp/blob/b11380/tools/server/README.md and https://github.com/ggml-org/llama.cpp/tree/b11381/docs and https://github.com/anemll/anemll-forge/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/paper.md'
   assert.deepEqual([...revisionsByRepo(text).get('ggml-org/llama.cpp')], ['b11380', 'b11381'])
-  const unpinned = 'See https://github.com/ashhart/TensorFold and https://github.com/ashhart/TensorFold/blob/main/README.md'
-  assert.equal(unpinnedRepoUrls(unpinned).length, 2)
+  assert.deepEqual([...revisionsByRepo(text).get('anemll/anemll-forge')], ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'])
+  const unpinned = 'See https://github.com/ashhart/TensorFold and https://github.com/ashhart/tensorfold/blob/main/README.md and https://github.com/anemll/anemll-forge/tree/RDMA-tp2/docs/papers/tp2-two-mac'
+  assert.equal(unpinnedRepoUrls(unpinned).length, 3)
 })

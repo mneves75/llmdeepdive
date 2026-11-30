@@ -381,8 +381,8 @@ argument. Do not add `main` or bindings to `wrangler.jsonc`.
   live request shows a 103 from this Worker.
 - **`! Header` removes only what an earlier rule added**, so the `/*` rule
   stays first in `_headers` and each detach follows it.
-- Asset limits: 100,000 files per version, 25 MiB each. The build emits ~1,808
-  files, 557 of them PNGs (a social card per indexable page plus the logo).
+- Asset limits: 100,000 files per version, 25 MiB each. The build emits ~1,815
+  files, 559 of them PNGs (a social card per indexable page plus the logo).
 - `not_found_handling: "404-page"` needs a real `404.html` to resolve to.
   `src/pages/404.astro` and `src/pages/pt-br/404.astro` are it; without them
   every bad URL returns a zero-byte body, which is how it shipped once already.
@@ -738,8 +738,8 @@ that keep the lessons true:
 
 ## External systems reference
 
-The published corpus is tracks 0–34 (238 lessons per locale across three parts,
-with 248 zero-JS animated figures styled from `src/styles/figure.css`); documentation
+The published corpus is tracks 0–34 (239 lessons per locale across three parts,
+with 251 zero-JS animated figures styled from `src/styles/figure.css`); documentation
 must describe that shipped scope exactly. Part 3 (tracks 26–34, AI engineering
 in production) keeps its derived math for tracks 26–33 in `src/lib/engineering-math.ts`, pinned
 against both locales and the two Part 3 labs (`rag-eval`, `ai-system-budget`) by
@@ -791,6 +791,18 @@ mechanism, read upstream `docs/ARCHITECTURE.md`, `src/io/k3_trunk.c` and
 linked logs. Lesson 7.12 owns the bilingual case study. Cite a fixed upstream
 revision and distinguish process RSS, checkpoint storage and generation speed;
 memory budgets measured on a server are not laptop benchmarks.
+
+The two-Mac RDMA TP2 GPU+ANE hybrid reference is
+[ANEMLL Forge TP2](https://github.com/Anemll/anemll-forge/blob/1f6005666a5e2a7b0e147d9613431319aa2edb08/docs/papers/tp2-two-mac/paper.md)
+(MIT license, pinned at `Anemll/anemll-forge@1f6005666a5e2a7b0e147d9613431319aa2edb08`
+and `Anemll/tb4-rdma-enabler@be00b1a206daf846893e8f00d252b82a99a16baf`, enforced
+globally by `tests/content-pins.test.mjs`). Lesson 11.6 owns the bilingual case
+study and `ANEMLL_TP2` in `src/lib/model-facts.ts` owns its verified numbers.
+Always keep Forge C1 (quantized coding-adapter-merged Qwen3.8-27B on two
+170 GB/s M6 Mac minis with side-loaded TB4 RDMA vs Apple TN3205 TB5 RDMA)
+separate from unmerged base Qwen3.8-27B, M5 Ultra estimates, and TensorFold
+benchmarks, and keep the 27 Nov matched run separate from the 28 Nov served
+build and draft-placement study.
 
 ## Docs
 

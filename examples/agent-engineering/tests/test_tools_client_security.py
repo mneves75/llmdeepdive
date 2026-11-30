@@ -1,0 +1,44 @@
+"""Security regressions for McpClient notification bounds and malformed replies."""
+
+from __future__ import annotations
+
+import json
+import unittest
+
+from agentlab.tools.client import McpClient, ProtocolViolation, RequestTimeout
+
+
+class _FloodTransport:
+    def __init__(self, messages: list[str]) -> None:
+        self._messages = list(messages)
+        self.sent: list[str] = []
+
+    def send(self, line: str) -> None:
+        self.sent.append(line)
+
+    def receive(self, timeout: float) -> str:
+        if not self._messages:
+            raise RequestTimeout("empty")
+        return self._messages.pop(0)
+
+
+class McpClientHardening(unittest.TestCase):
+    def test_notification_flood_raises_protocol_violation(self):
+        flood = [json.dumps({"jsonrpc": "2.0", "method": "notifications/noise", "params": {}}) for _ in range(10)]
+        client = McpClient(_FloodTransport(flood), timeout_s=1.0, max_notifications=4)
+        with self.assertRaises(ProtocolViolation):
+            client.request("server/discover")
+
+    def test_malformed_non_dict_error_raises_protocol_violation(self):
+        client = McpClient(_FloodTransport([json.dumps({"jsonrpc": "2.0", "id": 1, "error": "boom"})]), timeout_s=1.0)
+        with self.assertRaises(ProtocolViolation):
+            client.request("server/discover")
+
+    def test_malformed_non_dict_notification_params_raises_protocol_violation(self):
+        client = McpClient(_FloodTransport([json.dumps({"jsonrpc": "2.0", "method": "notifications/tools/list_changed", "params": ["bad"]})]), timeout_s=1.0)
+        with self.assertRaises(ProtocolViolation):
+            client.poll()
+
+
+if __name__ == "__main__":
+    unittest.main()

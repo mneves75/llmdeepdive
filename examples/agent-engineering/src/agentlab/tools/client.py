@@ -19,6 +19,7 @@ import os
 import queue
 import subprocess
 import threading
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -126,10 +127,14 @@ class ToolCatalog:
         return [tool for name, tool in self.offered.items() if self.approved.get(name) == fingerprint(tool)]
 
 
+MAX_NOTIFICATIONS = 256
+
+
 class McpClient:
-    def __init__(self, transport, timeout_s: float = 10.0) -> None:
+    def __init__(self, transport, timeout_s: float = 10.0, max_notifications: int = MAX_NOTIFICATIONS) -> None:
         self._transport = transport
         self._timeout_s = timeout_s
+        self._max_notifications = max_notifications
         self._pending = PendingCalls()
         self.catalog = ToolCatalog()
         self.notifications: list[dict] = []
@@ -149,12 +154,21 @@ class McpClient:
             raise ProtocolViolation("server wrote a message that is not an object")
         return message
 
+    def _raise_remote_error(self, error: object) -> None:
+        if not isinstance(error, dict):
+            raise ProtocolViolation("server returned a malformed error object")
+        raise RemoteError(error.get("code"), str(error.get("message"))[:200], error.get("data"))
+
     def request(self, method: str, params: dict | None = None) -> dict:
         request_id = self._pending.new_id()
         self._send(request_id, method, params)
+        deadline = time.monotonic() + self._timeout_s
         while True:
+            remaining = deadline - time.monotonic()
             try:
-                message = self._next_message(self._timeout_s)
+                if remaining <= 0:
+                    raise RequestTimeout(f"no reply within {self._timeout_s} s")
+                message = self._next_message(remaining)
             except RequestTimeout:
                 self._pending.cancel(request_id)
                 self._transport.send(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": request_id, "reason": "timeout"}}))
@@ -165,22 +179,29 @@ class McpClient:
             if self._pending.settle(message) != request_id:
                 continue  # a late answer to a request this client already cancelled
             if "error" in message:
-                error = message["error"]
-                raise RemoteError(error.get("code"), str(error.get("message"))[:200], error.get("data"))
+                self._raise_remote_error(message["error"])
             result = message.get("result")
             if not isinstance(result, dict) or result.get("resultType", "complete") != "complete":
                 raise ProtocolViolation(f"unsupported result for {method}")
             return result
 
     def _on_notification(self, message: dict) -> None:
+        if len(self.notifications) >= self._max_notifications:
+            raise ProtocolViolation(f"notification buffer exceeded {self._max_notifications} messages")
+        params = message.get("params")
+        if params is not None and not isinstance(params, dict):
+            raise ProtocolViolation("notification params must be an object")
         self.notifications.append(message)
-        meta = (message.get("params") or {}).get("_meta") or {}
+        meta = (params or {}).get("_meta")
+        if not isinstance(meta, dict):
+            meta = {}
         if message.get("method") == "notifications/tools/list_changed" and meta.get(SUBSCRIPTION_KEY) == self._subscription:
             self.catalog.stale = True  # re-list later; nothing becomes callable here
 
-    def poll(self) -> None:
+    def poll(self, max_messages: int | None = None) -> None:
         """Read any notifications already waiting, without blocking."""
-        while True:
+        limit = self._max_notifications if max_messages is None else max_messages
+        for _ in range(limit):
             try:
                 message = self._next_message(0)
             except RequestTimeout:
@@ -197,11 +218,23 @@ class McpClient:
         request_id = self._pending.new_id()
         self._subscription = request_id
         self._send(request_id, "subscriptions/listen", {"notifications": {"toolsListChanged": True}})
+        deadline = time.monotonic() + self._timeout_s
         while True:
-            message = self._next_message(self._timeout_s)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self._pending.cancel(request_id)
+                raise RequestTimeout(f"no subscription acknowledgement within {self._timeout_s} s")
+            message = self._next_message(remaining)
+            if "id" in message:
+                if self._pending.settle(message) == request_id and "error" in message:
+                    self._raise_remote_error(message["error"])
+                raise ProtocolViolation("unexpected response while waiting for subscription acknowledgement")
             self._on_notification(message)
             if message.get("method") == "notifications/subscriptions/acknowledged":
-                if message["params"].get("notifications", {}).get("toolsListChanged") is not True:
+                params = message.get("params")
+                if not isinstance(params, dict) or not isinstance(params.get("notifications"), dict):
+                    raise ProtocolViolation("malformed subscription acknowledgement")
+                if params["notifications"].get("toolsListChanged") is not True:
                     raise ProtocolViolation("server did not agree to send tool-list changes")
                 return
 
