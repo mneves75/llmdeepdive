@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.22.0] — 2026-11-29
+
+Verified E-E-A-T entity graph enrichment, ecosystem links, `certifi` upgrade, and Cloudflare `301` trailing-slash canonicalization.
+
+### Added
+
+- **Verified author background, social `sameAs` & ecosystem section on `/about/` and `/pt-br/about/`:** Enriched `AboutPage.astro` and `src/lib/seo.ts` (`Person` + `Organization` JSON-LD) with primary-source author background from `mvneves.dev`, verified `sameAs` profiles (`mvneves.dev`, GitHub `@mneves75`, LinkedIn `/in/mvneves`, X `@mneves75`, `conhecendoia.com.br`), public peer recommendations link (`mvneves.dev/recommendations/`), and a dedicated **Community, courses & AI engineering advisory** section linking to `conhecendoia.com.br`, `openclawclubbrasil.com.br`, and direct contact channels.
+
+### Changed
+
+- **Dependency maintenance (`examples/agent-engineering/uv.lock`):** Upgraded `certifi` (`2026.10.18` → `2026.11.20`), superseding Dependabot PR #18.
+- **Cloudflare edge canonicalization (zone redirect rule):** Added a permanent `301` trailing-slash Redirect Rule for HTML routes on `llmdeepdive.com` (replacing the `307` default from `auto-trailing-slash`, while keeping static assets, `/_astro/*`, `/pagefind/*`, `/og/*`, `/.well-known/*`, and `/cdn-cgi/*` untouched and preserving static-only `wrangler.jsonc`).
+
 ## [0.21.1] — 2026-11-29
 
 Dependency security updates and regression test follow-up to `0.21.0`.

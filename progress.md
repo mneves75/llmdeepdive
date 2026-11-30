@@ -1,4 +1,4 @@
-# 0.21.1 progress
+# 0.22.0 progress
 
 Audit reports:
 - `docs/audits/2026-11-29-seo-ai-visibility-audit.md`
@@ -8,6 +8,7 @@ Test status: `tests.json`.
 
 ## Done
 
+- **Phase 8 (`0.22.0` Verified E-E-A-T, Ecosystem Links, `certifi` & `301` Canonicalization):** Enriched `/about/` and `/pt-br/about/` plus `Person`/`Organization` JSON-LD with verified primary-source bio (`mvneves.dev`), `sameAs` links (LinkedIn, X, GitHub, `mvneves.dev`, `conhecendoia.com.br`), public peer recommendations (`mvneves.dev/recommendations/`), and the **Community, courses & AI engineering advisory** section (`conhecendoia.com.br`, `openclawclubbrasil.com.br`, direct channels); upgraded `certifi` (`2026.10.18` → `2026.11.20`) in `examples/agent-engineering/uv.lock`; and configured the permanent `301` trailing-slash Redirect Rule on the Cloudflare `llmdeepdive.com` zone.
 - **Phase 7 (`0.21.1` Dependabot & Regression Test Follow-up):** Upgraded `langgraph` (`1.2.12` → `1.2.14`) and `langgraph-checkpoint-sqlite` (`3.1.1` → `3.1.2`) in `examples/agent-engineering/` closing GitHub Dependabot alerts #43 and #50 (updating lesson `14.5` EN/pt-BR and `frameworks.py` / `test_state_frameworks.py` pins), added `test_concurrent_file_at_destination_survives_rejection_and_collision` in `examples/agent-engineering/tests_browser/test_gui_download.py` covering `download_report`'s `O_CREAT|O_EXCL` concurrent-destination protection, and documented the four `0.21.0` verifier follow-up fixes (`drill.py` tenant-scoped outbox, `workflow.py` `TOTAL_EXPR`/single-`=`, `model.py` UTF-8 catch, `browser.py` `O_EXCL` staging).
 - **Phase 1 (Baseline & Audits):** Verified `main` == `origin/main` (`a38caa3`), created `feat/seo-security-modernization-0.21`. Completed deterministic 556-page SEO crawl, live HTTP/redirect/header probes, real Chromium desktop/mobile CWV & raw-vs-JS DOM diff, and real-browser AI visibility benchmark (Gemini 0/8 mentions; ChatGPT/Claude blocked by Cloudflare/Turnstile; Perplexity blocked by login wall — none bypassed).
 - **Phase 2 (Six-Phase `security-audit`, `standard` profile, budget 40):** Ran 4 recon + 8 Wave 1 hunters + Wave 1 critic (`needs_wave2`) + 3 Wave 2 hunters + distinct Final critic (`clean`, 11 units, 119 reviewed paths, 0 unresolved) + 4 independent Phase 3 verifiers. Validated `findings.json` (28 confirmed findings in `examples/agent-engineering/`: 7 High, 18 Medium, 3 Low; 0 confirmed vulnerabilities on deployed website or `qwen-local-lab`) and `coverage-ledger.json` via official skill validators.
