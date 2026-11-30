@@ -106,8 +106,8 @@ site deliberately does not use, are in `AGENTS.md` under **Search metadata**.
 
 ## Current scale
 
-476 lessons live (238 English, 238 Portuguese) across 35 tracks in three parts,
-with 248 zero-JS animated figures (237 of 238 lessons) and full parity enforced
+478 lessons live (239 English, 239 Portuguese) across 35 tracks in three parts,
+with 251 zero-JS animated figures (238 of 239 lessons) and full parity enforced
 by the build. Part one, tracks 0–13, is how a model
 works. Tracks 0–7 carry the model from first principles
 to efficient inference; track 8 covers the serving stacks that run it (PyTorch,
@@ -178,6 +178,14 @@ speculative decoding verified against `--no-drafts`, retained prefix caching and
 deterministic context compaction (`--compact-at`), paired two-Mac Thunderbolt 5
 and MCDMA serving (`--speed-up`), and admission/loop guards (`--thinking-budget`,
 `--loop-guard`).
+
+Lesson 11.6 (with cross-references in lessons 7.5, 9.6, 9.9, and 11.5) adds the
+MIT-licensed [ANEMLL Forge TP2](https://github.com/Anemll/anemll-forge/blob/1f6005666a5e2a7b0e147d9613431319aa2edb08/docs/papers/tp2-two-mac/paper.md)
+case study (`1f600566`): splitting quantized Forge C1 Qwen3.8-27B across two
+Apple M6 Mac minis (170 GB/s each) over RDMA with a GPU+ANE hybrid runtime,
+covering shared-bus limits, process isolation against the 1.7× idle Thunderbolt
+socket slowdown, Hadamard block alignment, draft-model placement, and unified
+memory accounting.
 
 ## Develop
 

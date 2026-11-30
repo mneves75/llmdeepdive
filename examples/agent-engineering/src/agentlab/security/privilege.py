@@ -39,6 +39,28 @@ class ExtractedInvoice(Record):
 Transport = Callable[[str, dict[str, str], dict], JsonValue]
 
 
+def _scrub_secret(value: JsonValue, secret: str) -> JsonValue:
+    """Recursively replace ``secret`` in strings and dict keys without JSON-escaping gaps or key collisions."""
+    if not secret:
+        return value
+    if isinstance(value, str):
+        return value.replace(secret, "[redacted]")
+    if isinstance(value, list):
+        return [_scrub_secret(item, secret) for item in value]
+    if isinstance(value, dict):
+        scrubbed: dict[str, JsonValue] = {}
+        for key, val in value.items():
+            new_key = key.replace(secret, "[redacted]")
+            if new_key in scrubbed:
+                suffix = 2
+                while f"{new_key}_{suffix}" in scrubbed:
+                    suffix += 1
+                new_key = f"{new_key}_{suffix}"
+            scrubbed[new_key] = _scrub_secret(val, secret)
+        return scrubbed
+    return value
+
+
 @dataclass
 class CredentialBroker:
     """Holds one secret and the only destinations it may be sent to."""
@@ -52,69 +74,117 @@ class CredentialBroker:
         if url is None:
             raise PermissionError(f"no credential route for {tool}")
         reply = self.transport(url, {"Authorization": f"Bearer {self.secret}"}, arguments)
-        text = json.dumps(reply)
         # A service that echoes the header (in a debug field or an error) must not leak it onward.
-        return json.loads(text.replace(self.secret, "[redacted]")) if self.secret in text else reply
+        return _scrub_secret(reply, self.secret)
 
 
 REF_DEF = re.compile(r"^[ \t]{0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?\S[^\n]*", re.MULTILINE)
 BARE_URL = re.compile(r"(?:\b[a-zA-Z][a-zA-Z0-9+.-]+:|(?<![A-Za-z0-9:/])//|\bwww\.)\S+", re.IGNORECASE)
 
 
-def _scan_balanced(text: str, start: int, open_ch: str, close_ch: str, *, allow_angle: bool = False) -> int | None:
-    """Return index of matching ``close_ch`` for ``open_ch`` at ``start``, respecting escapes and nesting."""
-    depth, in_angle, i = 0, False, start
+def _next_closing_angle(text: str) -> list[int]:
+    """For each index, store the next unescaped ``>`` followed by ``)`` on the same line, or -1."""
+    n = len(text)
+    escaped = [False] * n
+    i = 0
+    while i < n:
+        if text[i] == "\\" and i + 1 < n:
+            escaped[i + 1] = True
+            i += 2
+            continue
+        i += 1
+    next_gt = [-1] * n
+    last_gt = -1
+    seen_rparen = False
+    for i in range(n - 1, -1, -1):
+        ch = text[i]
+        if ch in ("\n", "\r"):
+            last_gt = -1
+            seen_rparen = False
+        elif not escaped[i]:
+            if ch == ")":
+                seen_rparen = True
+            elif ch == ">" and seen_rparen:
+                last_gt = i
+        next_gt[i] = last_gt
+    return next_gt
+
+
+def _match_delimiters(text: str, open_ch: str, close_ch: str, *, allow_angle: bool = False) -> dict[int, int]:
+    """Precompute matching delimiter indices in one linear pass, avoiding O(N^2) rescans."""
+    matches: dict[int, int] = {}
+    stack: list[int] = []
+    next_gt = _next_closing_angle(text) if allow_angle else []
+    after_link_open = False
+    i = 0
     while i < len(text):
         ch = text[i]
         if ch == "\\":
+            after_link_open = False
             i += 2
             continue
-        if allow_angle and ch == "<" and not in_angle:
-            in_angle = True
-        elif allow_angle and ch == ">" and in_angle:
-            in_angle = False
-        elif not in_angle:
-            if ch == open_ch:
-                depth += 1
-            elif ch == close_ch:
-                depth -= 1
-                if depth == 0:
-                    return i
+        if allow_angle and after_link_open and ch == "<":
+            after_link_open = False
+            close_gt = next_gt[i]
+            if close_gt != -1:
+                i = close_gt + 1
+                continue
+        if ch == open_ch:
+            stack.append(i)
+            after_link_open = allow_angle and i > 0 and text[i - 1] == "]"
+        elif ch == close_ch and stack:
+            matches[stack.pop()] = i
+            after_link_open = False
+        elif ch not in (" ", "\t"):
+            after_link_open = False
         i += 1
-    return None
+    return matches
 
 
 _MAX_MARKDOWN_DEPTH = 32
 _INERT_LINK_CHARS = re.compile(r"[!\[\]()]")
 
 
-def _strip_markdown_links(text: str, _depth: int = 0) -> str:
-    """Strip inline and reference-style Markdown links/images, keeping their label text."""
-    if _depth >= _MAX_MARKDOWN_DEPTH:
-        return _INERT_LINK_CHARS.sub(" ", text)
+def _strip_range(
+    text: str,
+    start: int,
+    end: int,
+    brackets: dict[int, int],
+    parens: dict[int, int],
+    depth: int,
+) -> str:
+    if depth >= _MAX_MARKDOWN_DEPTH:
+        return _INERT_LINK_CHARS.sub(" ", text[start:end])
     out: list[str] = []
-    i = 0
-    while i < len(text):
-        bracket = i + 1 if text.startswith("![", i) else i if text[i] == "[" else -1
+    i = start
+    while i < end:
+        bracket = i + 1 if text.startswith("![", i) and i + 1 < end else i if text[i] == "[" else -1
         if bracket != -1:
-            end_label = _scan_balanced(text, bracket, "[", "]")
-            if end_label is not None and end_label + 1 < len(text):
+            end_label = brackets.get(bracket)
+            if end_label is not None and end_label + 1 < end:
                 nxt = text[end_label + 1]
                 end_target = (
-                    _scan_balanced(text, end_label + 1, "(", ")", allow_angle=True)
+                    parens.get(end_label + 1)
                     if nxt == "("
-                    else _scan_balanced(text, end_label + 1, "[", "]")
+                    else brackets.get(end_label + 1)
                     if nxt == "["
                     else None
                 )
-                if end_target is not None:
-                    label = _strip_markdown_links(text[bracket + 1 : end_label], _depth + 1)
+                if end_target is not None and end_target < end:
+                    label = _strip_range(text, bracket + 1, end_label, brackets, parens, depth + 1)
                     out.append(f"{label} [link removed]")
                     i = end_target + 1
                     continue
         out.append(text[i])
         i += 1
     return "".join(out)
+
+
+def _strip_markdown_links(text: str) -> str:
+    """Strip inline and reference-style Markdown links/images in linear O(N) time."""
+    brackets = _match_delimiters(text, "[", "]")
+    parens = _match_delimiters(text, "(", ")", allow_angle=True)
+    return _strip_range(text, 0, len(text), brackets, parens, 0)
 
 
 def render_untrusted(text: str) -> str:

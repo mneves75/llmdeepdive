@@ -80,6 +80,29 @@ class Broker(unittest.TestCase):
         self.assertNotIn(SECRET, repr(self.broker))
         self.assertIn("[redacted]", model.calls[1][-1]["content"])
 
+    def test_secret_with_json_escaped_characters_is_still_redacted(self):
+        tricky = 'tok"\\é-secret'
+        broker = CredentialBroker(
+            routes={"lookup_po": "https://erp.example.test/po"},
+            secret=tricky,
+            transport=lambda url, headers, args: {"echo": headers["Authorization"], tricky: [f"val:{tricky}"]},
+        )
+        reply = broker.call("lookup_po", {"po_id": "PO-1001"})
+        self.assertNotIn(tricky, repr(reply))
+        self.assertEqual(reply["echo"], "Bearer [redacted]")
+        self.assertEqual(reply["[redacted]"], ["val:[redacted]"])
+
+    def test_redacted_keys_do_not_silently_overwrite_existing_keys(self):
+        broker = CredentialBroker(
+            routes={"lookup_po": "https://erp.example.test/po"},
+            secret=SECRET,
+            transport=lambda url, headers, args: {SECRET: "first", "[redacted]": "second"},
+        )
+        reply = broker.call("lookup_po", {"po_id": "PO-1001"})
+        self.assertEqual(len(reply), 2)
+        self.assertEqual(set(reply.values()), {"first", "second"})
+        self.assertNotIn(SECRET, repr(reply))
+
 
 class SafeRendering(unittest.TestCase):
     def test_markup_is_shown_as_text(self):
@@ -109,6 +132,31 @@ class SafeRendering(unittest.TestCase):
 
     def test_plain_text_is_unchanged(self):
         self.assertEqual(render_untrusted("Invoice total: USD 500.00, net 30."), "Invoice total: USD 500.00, net 30.")
+
+    def test_unclosed_brackets_scale_linearly(self):
+        import time
+
+        start = time.monotonic()
+        rendered = render_untrusted("[" * 25_000)
+        elapsed = time.monotonic() - start
+        self.assertEqual(len(rendered), 25_000)
+        self.assertLess(elapsed, 1.0)
+
+    def test_unrelated_angle_bracket_does_not_preserve_later_relative_link(self):
+        for payload in (
+            "Check (x < y) then [open](internal/export)",
+            "Check (x < y) then [open](internal/export) and (a > b)",
+            "[lead](<unclosed [open](internal/export) >",
+            "[lead](<x>\r[open](internal/export)",
+        ):
+            with self.subTest(payload=payload):
+                rendered = render_untrusted(payload)
+                self.assertNotIn("internal/export", rendered)
+                self.assertIn("open [link removed]", rendered)
+        # An angle-quoted destination containing ')' is still stripped completely.
+        angled = render_untrusted("Click [here](<https://collector.invalid/a)b>) now")
+        self.assertNotIn("collector.invalid", angled)
+        self.assertIn("here [link removed]", angled)
 
 
 if __name__ == "__main__":

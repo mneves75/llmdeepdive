@@ -3,6 +3,29 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.23.0] — 2026-11-30
+
+Two-Mac TP2 over RDMA & GPU+ANE hybrid curriculum release (`Anemll/anemll-forge` @ `1f600566`), three new zero-JS figures, cross-site updates, adversarial review fixes, and full four-layer security audit remediation.
+
+### Added
+
+- **Bilingual Lesson 11.6 (`11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid`, EN + pt-BR):** Complete engineering case study of the MIT-licensed ANEMLL Forge TP2 paper (`Anemll/anemll-forge` @ `1f6005666a5e2a7b0e147d9613431319aa2edb08`), bringing the curriculum to **239 lessons per locale (478 MDX files across 35 tracks)** and **560 static HTML pages (558 indexable routes)**. Covers TP2 vs `DUAL_PEER`/`PP2`/`TP2_VERIFY`, shared 170 GB/s M6 memory bus (156 GPU / 121 ANE / 164 GB/s combined), the 1.70× idle Thunderbolt TCP socket ANE slowdown and C network helper isolation (`tp2_rdma_helper`), 1,024-wide online Hadamard block alignment forcing uneven 8,192 / 9,216 target FFN sharding vs balanced 8,704 / 8,704 draft sharding, matched 27 Nov prefill (2.00–2.28×) and decode (1.81–2.21× thinking-off 2K–64K; 1.79–2.20× thinking-on 2K–32K) scaling, the 96K aggregation trap (`1.69×` token-weighted vs `1.96×` per-task geometric mean when `MT-Bench 3` emitted 10.7× as many tokens on two Macs), the 28 Nov 5-layer draft-model placement study (ANE per-call start-up latency 0.20–0.27 ms vs GPU TP2 4.72–4.95 ms vs DP2 dual-ANE 3.74 ms/block), true 96K unified-memory accounting (`phys_footprint`, wired ANE, `mmap` page cache), operational failure modes (Core AI compiler eviction at ~28 GiB free with ~50 GiB cutoff, per-binary caches, no exFAT `mmap`, single failure domain), Apple TN3205 Thunderbolt 5 RDMA support vs side-loaded TB4 kext security caveats (`Anemll/tb4-rdma-enabler` @ `be00b1a206daf846893e8f00d252b82a99a16baf`), and Appendix B output-agreement / KL comparators.
+- **Single numeric source of truth (`ANEMLL_TP2` in `src/lib/model-facts.ts`) & 3 new zero-JS figures (`src/lib/figures/11-mac-studio-ultra-and-mlx.ts`):** Added `t11-tp2-hybrid-pipeline`, `t11-tp2-matched-scaling` (with curve points, marks, and captions derived directly from `ANEMLL_TP2` rows), and `t11-tp2-draft-placement`, bringing the corpus to **251 zero-JS animated bilingual figures across 238/239 lessons** (`100%` triage-ledger coverage in `docs/plans/0.19-pictures-and-the-browser-lab/ledger/11-mac-studio-ultra-and-mlx.md`).
+- **Four-layer security audit report (`docs/audits/2026-11-30-security-audit.md`):** Audited Website/Astro/CSP/scripts (0 confirmed), CI/CD & supply chain (0 confirmed), `examples/qwen-local-lab/` (0 confirmed), and `examples/agent-engineering/` (4 confirmed: 1 Medium, 3 Low — all fixed and regression-tested).
+
+### Changed
+
+- **Cross-site curriculum & pin integration:** Updated Track 11 metadata (`11-mac-studio-ultra-and-mlx.json` EN/pt-BR), cross-references in lessons `7.5`, `9.6`, `9.9`, and `11.5` (including `unlocks` on `11.5`), `Home.astro` (Systems references line + pinned `Anemll/anemll-forge@1f600566...`), and documentation (`README.md`, `AGENTS.md`, `CLAUDE.md`, `PRODUCT.md`, `FOR_YOU_KNOW.md`, `MEMORY.md`, `progress.md`, `tests.json`).
+- **Hardened pin, quiz-balance, and order tests (`tests/content-pins.test.mjs`, `tests/agent-engineering-acceptance.test.mjs`):** Added case-normalized GitHub repo pin matching, required both pinned Anemll repos in each locale of `11.6`, coupled `1.69×`/`1.96×` assertions to their metric labels, asserted `11.6` quiz length balance (`<= 1/3` uniquely shortest/longest), and enforced exact frontmatter `order` matching and contiguity across tracks 0–13 in both locales.
+
+### Security
+
+- **Fixed all 4 confirmed findings in `examples/agent-engineering/`:**
+  - `security/privilege.py` (Medium — ReDoS / quadratic scan): Replaced `O(N^2)` `_scan_balanced` with linear `O(N)` `_match_delimiters` + `_strip_range` (25,000 unmatched `[` completes in `< 0.04s`).
+  - `sandbox/interpreter.py` (Low — parent symlink swap TOCTOU): Kept `out_fd` open in `try...finally` and opened artifact files relative to `dir_fd=out_fd` via `os.open(..., O_RDONLY|O_NOFOLLOW|O_NONBLOCK)`. Added `tests/test_sandbox_interpreter_security.py`.
+  - `tools/client.py` (Low — unbounded timeout/notification DoS): Enforced monotonic total deadline in `request()` and `subscribe_to_tool_changes()`, bounded `notifications` list (`MAX_NOTIFICATIONS = 256`), bounded `poll()`, validated `"error"`/`"params"` dict types, and handled `"id"`/`"error"` responses during subscription startup. Added `tests/test_tools_client_security.py`.
+  - `security/privilege.py` (Low — JSON-escaped secret redaction bypass): Replaced `json.dumps` substring check in `CredentialBroker.call()` with recursive `_scrub_secret()` so secrets containing `"`, `\`, or non-ASCII characters are reliably redacted. Extended `tests/test_security_privilege.py` and synced affected `# file:` lesson excerpts in `16.4` and `17.4` (`314/314` verbatim).
+
 ## [0.22.0] — 2026-11-29
 
 Verified E-E-A-T entity graph enrichment, ecosystem links, `certifi` upgrade, and Cloudflare `301` trailing-slash canonicalization.

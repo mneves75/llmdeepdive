@@ -1,0 +1,181 @@
+---
+id: "11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid"
+track: "11-mac-studio-ultra-and-mlx"
+order: 6
+title: "TP2 em dois Macs via RDMA: híbrido GPU + ANE"
+summary: "Dividir o Qwen3.8-27B quantizado entre dois Apple Mac mini M6 via RDMA com runtime híbrido GPU+ANE quase dobra prefill e decode enquanto expõe barramento compartilhado, sockets ociosos e armadilhas de benchmark."
+tier: "frontier"
+locale: "pt-br"
+prerequisites: ["11.5-clustering-macs-mlx-distributed", "7.5-beam-search-speculative-decoding-and-medusa"]
+unlocks: []
+analogy: "Dois cozinheiros dividem uma única bancada em cada uma de duas cozinhas pequenas ligadas por um tubo pneumático. Dentro de cada cozinha, os dois não dobram a velocidade com que ingredientes saem da única porta da despensa, então um pica enquanto o outro emprata em vez de trombarem na prateleira. Entre as duas cozinhas, cada uma prepara metade da receita e envia uma pequena nota pelo tubo — a menos que o cozinheiro que segura a receita também deixe uma linha telefônica aberta com a outra cozinha, fazendo o ajudante trabalhar quase duas vezes mais devagar até um mensageiro separado assumir o telefone."
+teachBack:
+  prompt: "Explique por que dois Mac mini M6 usaram tensor parallelism em vez de pipeline parallelism ou réplica dupla para o Qwen3.8-27B, por que GPU e ANE não dobram a bandwidth local, como a desaceleração do socket Thunderbolt ocioso foi resolvida e por que o decode em 96K mostra 1,69x ponderado por tokens contra 1,96x na média geométrica por tarefa."
+  modelAnswer: "Sessões reais de agentes de código gastaram de 93 a 99 por cento do tempo ocupado em decode, onde o pipeline parallelism continua serial nas duas máquinas e a réplica dupla ainda paga o tempo inteiro de verificação de um Mac. O tensor parallelism (TP2) corta pela metade os pesos lidos por cada Mac em cada camada através de 128 all-reduces RDMA: na verificação de 8 tokens, cada troca carrega 80 KiB por sentido em 19 a 23 microssegundos no cabo, com 3,05 a 5,95 ms de espera medida no worker (incluindo chegada do par e codificação sobreposta da próxima camada) numa passagem de 55,8 a 61,9 ms em 64 camadas (árvores de 16 tokens carregam 160 KiB por sentido com 6,50 a 7,90 ms de espera em 2K). Dentro de cada Mac mini M6, GPU e ANE dividem um único barramento de memória de 170 GB/s (156 GB/s só GPU, 121 GB/s só ANE, 164 GB/s juntos), então rodar ambos na mesma camada limitada por memória não dobra a bandwidth. Em vez disso, o prefill limitado por compute coloca GPU attention e ANE feed-forward em pipeline sobre blocos de 512 tokens, enquanto o decode roda camadas e draft na GPU e faz duas sobreposições separadas na ANE: o preparo do draft na GPU atrás da pontuação ANE da verificação e o commit de estado das 64 camadas atrás da pontuação ANE do draft. Manter até um socket TCP ocioso sobre Thunderbolt dentro do processo de cálculo deixou as chamadas à ANE cerca de 1,7x mais lentas (de 570-628 para 1.000-1.062 microssegundos); mover todos os sockets Thunderbolt e RDMA para um processo helper em C separado via contadores em memória compartilhada recuperou 549-628 microssegundos. No decode em 96K, uma tarefa lenta de prosa (MT-Bench 3) emitiu 320 tokens em dois Macs contra 30 num só (10,7x mais tokens), pesando forte a prosa lenta no agregado de dois Macs (59,36 / 35,18 = 1,69x), enquanto cada tarefa individual ficou de 1,72 a 2,13x mais rápida (média geométrica de 1,96x; uma repetição com comprimento fixo isolaria o efeito com precisão)."
+quiz:
+  - question: "Um Apple Mac mini M6 mede 156 GB/s só na GPU, 121 GB/s só no Neural Engine e 164 GB/s quando ambos leem juntos. Qual decisão de arquitetura decorre disso?"
+    options: ["Dividir cada camada feed-forward de decode entre GPU e ANE para alcançar cerca de 277 GB/s por máquina", "Alocar cada estágio no acelerador mais rápido e sobrepor trabalho independente em vez de esperar 2x de bandwidth", "Mover todo o decode das 64 camadas do modelo alvo para a ANE para deixar a GPU ociosa e economizar memória unificada nos dois Macs", "Dobrar o bloco de draft num único Mac porque combinar dois aceleradores corta o tráfego de pesos pela metade"]
+    correctIndex: 1
+    explanation: "Como GPU e ANE dividem um único barramento de 170 GB/s (164 GB/s medidos juntos), rodar ambos ao mesmo tempo na mesma camada limitada por memória não dobra a bandwidth. O desenho servido coloca o prefill limitado por compute em pipeline entre as duas unidades e esconde o preparo do draft na GPU atrás da pontuação ANE da verificação (e o commit de estado atrás da pontuação do draft) durante o decode."
+  - question: "No benchmark pareado de decode em 96K (27 nov), dois Macs marcam 59,36 tok/s contra 35,18 tok/s num Mac (1,69x ponderado por tokens), mas a média geométrica por tarefa é 1,96x. Por que as duas razões divergem?"
+    options: ["A latência do RDMA cresce quadraticamente em 96K de contexto, reduzindo a vazão no cronômetro agregado", "O Mac 2 esgotou seus 24 GB de memória unificada em 96K e passou a fazer swap dos pesos mapeados da GPU para disco externo em cada camada", "O speculative decoding caiu abaixo de um token aceito por verificação em código enquanto a prosa seguiu igual", "MT-Bench 3 emitiu 320 tokens em dois Macs contra 30 num só (10,7x mais), pesando a prosa lenta bem mais no total"]
+    correctIndex: 3
+    explanation: "A tarefa MT-Bench 3 emitiu 320 tokens em dois Macs (33,0 tok/s) contra 30 num Mac (19,2 tok/s) — 10,7x mais tokens — pesando a prosa lenta bem mais no agregado ponderado mesmo com cada tarefa rodando de 1,72 a 2,13x mais rápido em dois Macs. O paper observa que uma repetição com comprimento fixo isolaria o efeito com precisão."
+  - question: "Dividir o draft model de 5 camadas entre os Neural Engines dos dois Macs (10 chamadas ANE) levou cerca de 7,38 ms contra 7,477 ms numa única ANE fundida. Por que cortar os pesos do draft pela metade quase não ganhou tempo?"
+    options: ["O link Thunderbolt 4 gastou mais de 4 ms transferindo os pesos do draft de 5 camadas entre as máquinas", "O Neural Engine não consegue executar pesos de tabela de consulta em 4 bits divididos em dois ranks", "A partida fixa da ANE (0,20 a 0,27 ms) em 10 chamadas somou 2,0 a 2,5 ms, anulando a leitura de pesos reduzida", "A rotação Hadamard online de largura 1.024 no draft model forçou um único Mac a processar quase todas as camadas sozinho a cada passo"]
+    correctIndex: 2
+    explanation: "Medir quatro larguras no M6 revelou um custo fixo de partida de 0,20 a 0,27 ms por chamada à ANE, então 10 chamadas divididas queimaram de 2,0 a 2,5 ms só para iniciar. O draft model não tem rotação Hadamard e roda mais rápido para um bloco único quando dividido entre as duas GPUs (4,72 a 4,95 ms)."
+citations:
+  - title: "Two-Mac TP2 Inference on M6: Architecture, Optimizations and Results vs the Single-Node GPU+ANE Hybrid"
+    authors: "ANEMLL"
+    year: 2026
+    url: "https://github.com/Anemll/anemll-forge/blob/1f6005666a5e2a7b0e147d9613431319aa2edb08/docs/papers/tp2-two-mac/paper.md"
+  - title: "Transcrições em CSV das tabelas de benchmark TP2 do ANEMLL Forge"
+    authors: "ANEMLL"
+    year: 2026
+    url: "https://github.com/Anemll/anemll-forge/tree/1f6005666a5e2a7b0e147d9613431319aa2edb08/docs/papers/tp2-two-mac/data"
+  - title: "Pacote de modelo anemll-forge-qwen3.8-27B-TP2-C1"
+    authors: "ANEMLL"
+    year: 2026
+    url: "https://huggingface.co/anemll/anemll-forge-qwen3.8-27B-TP2-C1"
+  - title: "Apple Technical Note TN3205: comunicação de baixa latência com RDMA sobre Thunderbolt"
+    authors: "Apple Inc."
+    year: 2026
+    url: "https://developer.apple.com/documentation/technotes/tn3205-low-latency-communication-with-rdma-over-thunderbolt"
+  - title: "Anemll/tb4-rdma-enabler (fork testado do tb4-rdma-enabler de Zhaofeng Li)"
+    authors: "ANEMLL e Zhaofeng Li"
+    year: 2026
+    url: "https://github.com/Anemll/tb4-rdma-enabler/tree/be00b1a206daf846893e8f00d252b82a99a16baf"
+  - title: "Especificações técnicas do Mac mini"
+    authors: "Apple Inc."
+    year: 2026
+    url: "https://www.apple.com/mac-mini/specs/"
+  - title: "Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism"
+    authors: "Mohammad Shoeybi et al."
+    year: 2019
+    url: "https://arxiv.org/abs/1909.08053"
+  - title: "DFlash 2: Keep drafting parallel"
+    authors: "Inco AI"
+    year: 2026
+    url: "https://inco.ai/blog/dflash2/"
+  - title: "SpecInfer: Accelerating Generative Large Language Model Serving with Tree-based Speculative Inference and Verification"
+    authors: "Xupeng Miao et al."
+    year: 2023
+    url: "https://arxiv.org/abs/2305.09781"
+updated: "2026-11-30"
+---
+
+A [aula 11.5](/pt-br/lessons/11-mac-studio-ultra-and-mlx/11.5-clustering-macs-mlx-distributed/) deixou uma pergunta prática aberta. Num Mac Studio M5 Ultra de 1,2 TB/s, um modelo de 27B quantizado já cabe com folga e roda rápido numa só máquina. O que acontece na ponta oposta da linha da Apple, quando você junta dois **Apple Mac mini M6** de consumo — cada um com apenas 170 GB/s de bandwidth de memória nominal (340 GB/s de bandwidth local somada no par) — e divide o modelo de referência do curso, o **Qwen3.8-27B**, entre as duas máquinas?
+
+Esta aula percorre um estudo de caso de engenharia completo e publicado: o paper TP2 sob licença MIT do ANEMLL Forge (`Anemll/anemll-forge` @ `1f600566`, novembro de 2026). O paper executa um build quantizado do Qwen3.8-27B fundido com um adapter de código (**Forge C1**, `release_vq3pA_c1`) pareado a um **draft model** especulativo **DFlash 2** de 5 camadas em dois Mac mini M6 (32 GB + 24 GB, GPU de 12 núcleos e **ANE** — Apple Neural Engine — duplo de 16 núcleos, rodando macOS 27.3 build `26C5047e`) ligados por um cabo Thunderbolt 4 com **RDMA** (*remote direct memory access*, acesso direto remoto à memória que dispensa cópias de pacotes pela CPU). Estudar esse sistema transforma as abstrações da [aula 7.5](/pt-br/lessons/7-inference-and-efficiency/7.5-beam-search-speculative-decoding-and-medusa/), da [aula 9.6](/pt-br/lessons/9-hardware-and-infrastructure/9.6-apple-silicon-unified-memory/) e da [aula 9.9](/pt-br/lessons/9-hardware-and-infrastructure/9.9-interconnects-and-clusters/) em medições concretas de engenharia — incluindo armadilhas do sistema operacional que a teoria nunca prevê.
+
+## Por que o tensor parallelism venceu três alternativas
+
+Antes de adotar tensor parallelism completo, a equipe da ANEMLL construiu e mediu quatro maneiras de usar o segundo Mac mini. Em cinco sessões reais de agentes de programação com o agente Pi, o **decode** (gerar tokens de resposta um ciclo especulativo por vez) consumiu de **93 a 99 por cento** do tempo ocupado. Esse único dado da carga de trabalho eliminou dois desenhos de imediato:
+
+| Desenho em dois Macs | Como o trabalho é dividido | Melhor resultado medido | Limite principal |
+|---|---|---|---|
+| Réplica dupla (`DUAL_PEER`) | Modelo inteiro em cada Mac; cada um verifica uma árvore especulativa diferente | Código +72,8% vs um Mac, mas benchmark realista −2,0% em 2K e −3,2% em 8K | Cada verificação segue tão lenta quanto um Mac; exige o modelo inteiro no Mac de 24 GB |
+| Divisão em pipeline (`PP2`) | Mac 1 roda camadas 0–31 e Mac 2 roda camadas 32–63 sobre TCP (*Transmission Control Protocol*, Protocolo de Controle de Transmissão, o protocolo padrão de rede em fluxo confiável) | Prefill a frio 951 / 1.106 / 1.010 tok/s em 2K / 8K / 32K (até 2,00×) | O decode segue serial pelas duas metades, então a latência de verificação não encolhe |
+| Tensor split só no decode (`TP2_VERIFY`) | Cada camada dividida ao meio no decode; prefill fica num Mac só | Verificação 77,1 / 80,8 / 87,5 ms em 8K / 32K / 64K (1,40–1,53× mais rápido) | Prefill lento num Mac mais 50–488 ms de reconciliação de estado por pedido |
+| **Tensor split em prefill + decode (`TP2_ONLY`)** | **Cada camada dividida nos dois Macs nas duas fases; estado vive só nos workers** | **Prefill a frio 807–1.166 tok/s (2,00–2,28×); decode 76,8–81,9 tok/s em 2K–64K (1,81–2,21×)** | **Sem fallback automático para um Mac; as duas máquinas formam um único domínio de falha** |
+
+O **tensor parallelism** (TP2, no padrão do Megatron-LM) venceu por ser o único arranjo que corta pela metade os bytes de pesos lidos por cada Mac em toda verificação e em todo bloco de prefill. Isso reduz à metade o tráfego de memória por Mac — desde que as 128 trocas **all-reduce** por verificação (duas por camada ao longo de 64 camadas, somando o resultado parcial de cada Mac) não travem o cálculo.
+
+Na aula 9.9, um token decodificado com dimensão oculta 5.120 em 16 bits move 10 KiB por reconciliação. No bloco padrão de verificação especulativa de **8 tokens** da ANEMLL, cada troca carrega:
+
+$$
+8 \times 5{,}120 \times 2\ \text{B} = 81{,}920\ \text{B} = 80\ \text{KiB em cada sentido por all-reduce}
+$$
+
+(e **160 KiB** por sentido ao verificar uma árvore ramificada de **16 tokens**).
+
+Sobre RDMA no link testado, cada troca bidirecional de 80 KiB levou de **19 a 23 microssegundos** no cabo (contra 73 microssegundos para uma ida e volta TCP de 10 KiB no mesmo cabo), ou **2,43 a 2,94 ms** de tempo bruto de link nas 128 trocas. No worker ao vivo, a espera `rdma` medida somando as 128 trocas foi de **3,05 a 5,95 ms** na verificação de 8 tokens dentro de uma passagem de **55,8 a 61,9 ms** em 64 camadas (e **6,50 / 7,90 ms** em 2K na verificação de 16 tokens) porque esse cronômetro inclui esperar o par mais lento chegar à barreira mais a codificação sobreposta dos comandos da próxima camada (ciclo completo de decode de 8 tokens em **67 a 78 ms** incluindo rascunho e pontuação de vocabulário).
+
+## Um barramento compartilhado, dois aceleradores e o socket ocioso
+
+Uma suposição comum sobre Apple silicon é que rodar GPU e Neural Engine ao mesmo tempo dobra a bandwidth local de memória. Testes de leitura contínua no Mac mini M6 desmentiram isso:
+
+- Leitura só na GPU: **156 GB/s**
+- Leitura só na ANE: **121 GB/s**
+- GPU e ANE lendo juntas: **164 GB/s** (151 GB/s com pesos reais do modelo) frente aos **170 GB/s** nominais
+
+Os dois aceleradores dividem o mesmo controlador de memória. Rodar ambos simultaneamente na mesma camada limitada por memória, portanto, não dobra a velocidade; num worker, a attention na GPU ficou 9 por cento mais lenta (de 210 para 229 ms por 256 tokens) quando a ANE operava no limite ao lado. Em vez disso, o runtime servido distribui o trabalho pelo gargalo:
+
+- **Prefill (limitado por compute):** até 4.096 tokens entram como blocos de 512 tokens num pipeline de 4 estágios. A GPU calcula a attention com produtos em **FP8** (ponto flutuante de 8 bits) num bloco enquanto a ANE executa a rede feed-forward expandida de 3 bits para **INT8** (inteiro de 8 bits) noutro, usando buffers zero-copy. Enviar apenas IDs de tokens em vez de embeddings pelo cabo eliminou **330 MB** de tráfego por prompt de 32K.
+- **Decode (limitado por bandwidth):** a GPU executa todas as 64 camadas (feed-forward em 3 bits com quantização vetorial e misturadores em 4 bits/vetoriais) com uma pequena tarefa de keep-alive para impedir que o clock da GPU caia nas 128 pausas curtas de RDMA. Duas sobreposições separadas entre GPU e ANE escondem a contabilidade: após a camada 63, ambas as ANEs pontuam o vocabulário dividido de 248.320 entradas da verificação (124.160 linhas por Mac, em 2,3 a 3,0 ms) enquanto cada GPU faz o **preparo de entradas** do próximo draft (`TP2_PRE_KV`); depois, quando o draft chega à sua própria pontuação de vocabulário nas duas ANEs, cada GPU sobrepõe o **commit de estado das 64 camadas** (`commitRank64`) atrás dessa segunda chamada na ANE.
+
+Então surgiu a descoberta de plataforma mais surpreendente do paper. Nas primeiras execuções reais via RDMA, as chamadas à ANE desaceleraram de **570–628 µs** para **1.000–1.062 µs** por camada (cerca de **1,70× mais lentas**), e a attention na GPU desacelerou cerca de 20 por cento. Testes controlados descartaram objetos RDMA, prioridades de thread e até tráfego pesado TCP sobre Thunderbolt de 4,7 GB/s em *outro* processo (~1,02×). Apenas manter um socket TCP **ocioso** sobre Thunderbolt aberto dentro do processo de cálculo disparava a queda de 1,70× na ANE, enquanto um socket ocioso em localhost não causava efeito algum. Mantendo apenas um socket Unix local e memória compartilhada entre o worker e o servidor API local, e movendo todos os sockets Thunderbolt e filas RDMA para um **processo helper de rede** separado em C (`tp2_rdma_helper`) via contadores em memória compartilhada, recuperou-se **549–628 µs** (1,00×).
+
+<Figure id="t11-tp2-hybrid-pipeline" />
+
+## Como o Qwen3.8-27B se divide entre dois Macs — e por que a FFN é desigual
+
+A aula 9.9 verificou divisibilidade limpa pelas dimensões brutas do modelo (24 query heads, 4 KV heads, 17.408 canais de feed-forward, 248.320 linhas de vocabulário). Kernels quantizados reais impõem uma segunda restrição: **alinhamento de bloco**.
+
+| Componente | Mac 1 (rank 0) | Mac 2 (rank 1) | Sincronização |
+|---|---|---|---|
+| Camadas Gated DeltaNet (48) | 8 Q, 8 K, 24 V heads | 8 Q, 8 K, 24 V heads | All-reduce 1 |
+| Camadas de full-attention (16) | 12 Q, 2 KV heads | 12 Q, 2 KV heads | All-reduce 1 |
+| Feed-forward (17.408 canais) | **8.192 canais (47%)** | **9.216 canais (53%)** | All-reduce 2 |
+| Pontuação de vocabulário (248.320 linhas) | 124.160 linhas | 124.160 linhas | Troca de candidatos de topo (64–128 B greedy; até 1.024 amostrados) |
+| Tabela de embedding | Cópia local completa | Cópia local completa | Apenas IDs de tokens |
+| Draft model de 5 camadas (build 28 nov) | 16 Q / 4 KV heads, **8.704 FFN** | 16 Q / 4 KV heads, **8.704 FFN** | 10 all-reduces + pontuação nas duas ANEs |
+
+Por que a feed-forward do modelo alvo se divide de forma desigual em 8.192 / 9.216 quando 17.408 divide exatamente por 2 (`8.704`)? Porque a feed-forward de 3 bits do Forge C1 aplica uma **rotação Hadamard online** (uma transformação ortogonal que distribui valores extremos de peso antes da quantização em poucos bits) em **blocos de largura 1.024**. Como 8.704 não é múltiplo de 1.024, o Mac 1 fica com oito blocos de 1.024 (8.192) e o Mac 2 com nove (9.216). Esse desequilíbrio de 1.024 canais faz o Mac 1 esperar **1,40 ms por verificação** pelo Mac 2 (31,10 ms contra 29,70 ms no perfil de 28 nov). O draft model de 5 camadas não usa rotação Hadamard, então em 28 nov ele foi rebalanceado para 8.704 / 8.704.
+
+## Lendo os benchmarks pareados de 27 nov — e flagrando a armadilha dos 96K
+
+Na comparação pareada de referência de 27 nov (`r20c`, execuções únicas nos mesmos pesos Forge C1, mesmo draft model e mesmos prompts), dois Mac mini M6 dobraram o prefill a frio entre 8K e 96K tokens (**2,00–2,28×**, de **575→354 tok/s** num Mac para **1.166→807 tok/s** em dois) e quase dobraram o decode de **2K a 64K** sem thinking (**1,81–2,21×**) e de **2K a 32K** com thinking (**1,79–2,20×**). Na tarefa de código mais rápida (HumanEval 1 em 8K), dois Macs chegaram a **117,6 tok/s** contra **55,8 tok/s** num Mac (**2,11×**).
+
+Repare, porém, na linha de 96K sem thinking: **59,36 tok/s** em dois Macs divididos por **35,18 tok/s** num Mac dá **1,69×**, bem abaixo dos **1,81–2,21×** vistos de 2K a 64K. A escala em dois Macs quebrou em 96K?
+
+Não — essa diferença ilustra uma **armadilha clássica de agregação**. A taxa ponderada por tokens divide o total de tokens gerados pelo tempo total somado das nove tarefas. Em 96K, uma tarefa lenta de prosa (`MT-Bench 3`) encerrou cedo após **30 tokens de saída** num Mac (19,2 tok/s), enquanto em dois Macs ela emitiu todos os **320 tokens** (33,0 tok/s) — **10,7× mais tokens**, pesando a prosa lenta bem mais no agregado de dois Macs. Medida tarefa por tarefa em 96K, a dupla venceu todas as tarefas por **1,72× a 2,13×**, com uma **média geométrica por tarefa** (a raiz $n$-ésima do produto dos $n$ ganhos individuais, que impede uma tarefa curta ou longa de distorcer o resumo) de **1,96×**; como o paper ressalva, uma repetição com comprimento fixo é necessária para isolar o efeito com precisão.
+
+<Figure id="t11-tp2-matched-scaling" />
+
+A taxa de aceitação especulativa também se separa claramente conforme a previsibilidade da tarefa:
+
+- **Tarefas de código com temperature 0 (8K–64K):** **92,5–117,6 tok/s** em dois Macs (96,4–98,2 em 96K).
+- **Tarefas de matemática com temperature 0:** **78,7–104,9 tok/s**.
+- **Tarefas de prosa com temperature 0:** **33,0–58,6 tok/s**.
+- **Sessões reais amostradas de agente de código (Pi, build servido de 28 nov):** turnos que gravam arquivos alcançaram **69,8–86,0 tok/s**, enquanto o raciocínio amostrado caiu para **~40,4 tok/s** porque a aceitação baixou para cerca de **3,0 tokens por verificação** (contra 5,2–6,0 em modo greedy). Retornos curtos de ferramentas com menos de 64 tokens também pagaram um custo fixo de **155–230 ms**.
+
+## Alocação do draft model: por que a partida da ANE vence os pesos divididos
+
+O draft model de 5 camadas consome de 11 a 12 por cento de cada ciclo de decode. Em 28 nov, os autores cronometraram cinco alocações com pesos reais sobre 5 camadas distintas (8 tokens, sem reuso de cache) no M6:
+
+<Figure id="t11-tp2-draft-placement" />
+
+Dividir o draft pequeno entre os Neural Engines dos dois Macs (10 chamadas à ANE) marcou **~7,38 ms** contra **7,477 ms** numa única ANE fundida (1,01×). Cronometrar quatro larguras de camada explicou o motivo: cada chamada à ANE paga **0,20 a 0,27 ms** de latência fixa de partida antes de ler a ~170 GB/s. Dez chamadas queimam **2,0 a 2,5 ms** só para iniciar, anulando o corte nos pesos. Dividir o draft balanceado (8.704 / 8.704) entre as duas **GPUs** venceu o rascunho de um bloco único (**4,72–4,95 ms**, ou **7,8 ms** somando a pontuação de vocabulário nas duas ANEs em 2K, **7,9–8,5 ms** ao vivo com cache cheio). Já colocar um draft completo fundido na ANE de cada Mac sem trocas RDMA (**DP2**) gerou dois blocos em **7,477 ms** (**3,74 ms/bloco**, 250,1 GB/s combinados) — apontando diretamente para árvores especulativas de dois ramos no raciocínio amostrado de baixa confiança.
+
+## Contabilidade real de memória unificada e falhas operacionais
+
+Medir memória em Apple silicon olhando apenas o footprint de um processo esconde a maior parte do modelo. Em 96K de contexto no par testado de 32 GB + 24 GB (logo após um prefill e decode de 32K), dois grandes pools ficam fora do `phys_footprint` do worker: pesos fixados (*wired*) na ANE (`Owned physical footprint (unmapped) (neural)`) e pesos de GPU **mapeados em memória** (`mmap`) residentes no page cache do sistema operacional.
+
+| Pool de memória em 96K de contexto (GiB) | Mac 1 (32 GB) | Mac 2 (24 GB) |
+|---|---:|---:|
+| `phys_footprint` do worker (2,26 GiB attention cache, 55 MiB estado DeltaNet, scratch) | 3,09 | 2,88 |
+| Pesos fixados na ANE (`WL3A8` FFN de prefill + metade do LM head) | 3,36 | 3,73 |
+| Pesos da GPU no page cache via `mmap` (camadas + draft) | 6,12 | 6,49 |
+| Helper de rede (`tp2_rdma_helper`) | 0,02 | 0,02 |
+| Servidor API Python (inclui ~0,90–1,49 GiB de draft single-Mac sem uso) | 2,66–3,25 | — |
+| **Total excluindo macOS (~2,7 / ~2,3 GiB fixados)** | **15,3–15,9** | **13,1 (~8,6 livres de 24)** |
+
+O Mac 2 já opera em 96K dentro de 24 GB com cerca de 8,6 GiB livres; estima-se (sem teste direto num Mac 1 de 24 GB) que o Mac 1 caiba em 24 GB com **5,4–6,0 GiB livres ao iniciar**, subindo para **cerca de 6,9 GiB livres** após remover a cópia não utilizada do draft de um Mac. Cada Mac guarda mais da metade do tamanho do modelo single-Mac porque mantém duas cópias de sua metade de feed-forward (decode na GPU mais prefill na ANE, 2,9–3,3 GiB cada) e um cache extra de valores em FP8 de 0,75 GiB para acelerar o prefill.
+
+O registro operacional do paper também documenta quatro modos de falha relevantes para operação real:
+- **Despejo do compilador da ANE sob pressão de disco:** durante uma compilação a frio com **cerca de 28 GiB** livres em disco, o serviço compilador do Core AI apagou um pacote ANE em produção deixando uma entrada obsoleta no cache, quebrando cada carregamento até a entrada ser removida e recompilada (~2 min 17 s); os autores adotam **~50 GiB livres** como limite operacional antes de iniciar uma compilação a frio.
+- **Caches e assinaturas Core AI por nome de binário:** renomear um binário após a compilação quebrou cargas Core AI, e apagar entradas do cache alcança apenas os itens do mesmo nome de programa.
+- **Sem `mmap` em exFAT:** mapear pesos de um SSD externo em exFAT arrisca falhas graves; os pesos vivem no armazenamento interno APFS.
+- **Domínio único de falha:** ao contrário do desenho anterior de decode-only (que voltava para um Mac em um ciclo), o `TP2_ONLY` não tem failover automático se um worker ou o cabo cair.
+
+:::warning
+**Ressalva de segurança e estabilidade do transporte.** A Nota Técnica Apple TN3205 documenta oficialmente RDMA sobre Thunderbolt apenas para Macs com Apple silicon equipados com **Thunderbolt 5** rodando **macOS 26.2 ou posterior**. O paper da ANEMLL rodou em Mac mini M6 com **Thunderbolt 4** usando drivers de kernel carregados lateralmente (`Anemll/tb4-rdma-enabler` @ `be00b1a2`, fork do projeto de Zhaofeng Li), o que exige reduzir a proteção do macOS para *Reduced Security* com extensões de kernel gerenciadas pelo usuário e relaxar a *System Integrity Protection* (assinatura de kext e proteções de sistema de arquivos). Com esses drivers carregados, chamadas à ANE travaram por 100 segundos no macOS 27.2, 27.2.1 e num beta do 27.3 antes de rodarem sem travamentos da ANE durante os testes de **25–28 nov** no macOS 27.3 (`26C5047e`). Não aplique gambiarras de kernel em máquinas de produção sem precificar esse risco de segurança e atualização do sistema.
+:::
+
+:::caveat
+Mantenha quatro limites de escopo visíveis ao citar essas medições. Primeiro, o modelo é o **Forge C1**, um build quantizado do Qwen3.8-27B fundido com um super-adapter de código (`release_vq3pA_c1`), não o Qwen3.8-27B base em bf16, e as máquinas são **Mac mini M6 de 170 GB/s**, não Mac Studio M5 Ultra de 1,2 TB/s (aula 11.1) nem o benchmark de 8 streams do TensorFold no M5 Pro (aula 11.5). Segundo, as tabelas pareadas de prefill/decode vêm do build de **27 nov** (`r20c`, divisão desigual de draft 8.192 / 9.216), enquanto o estudo de alocação de draft e os números reais do agente Pi vêm do build servido de **28 nov** (`r20c + f89439b`, divisão balanceada 8.704 / 8.704). Terceiro, a maioria das comparações são execuções únicas (~5% de ruído de desktop no Mac 1), os CSVs públicos transcrevem as tabelas de referência do playbook (as saídas brutas do cliente `tree_bench.py` não foram arquivadas) e o paper mede o stack Forge completo sem isolar quanto do ganho veio apenas do RDMA. Quarto, contra a geração de referência ao vivo de um Mac (`8765`), as saídas de 64 camadas em dois Macs concordaram no token de topo em 248 de 253 posições (**98,02%**) enquanto o build servido `build_sa` concordou em 247 de 253 (**97,63%**); separadamente, o Apêndice B registra **divergência KL** mediana (medida da diferença entre distribuições de probabilidade) de **0,00003** rotulada como `KL(served ‖ two-Mac)` (média 0,00875, p99 0,19498) — não igualdade bit a bit em empates numéricos de ponto flutuante — e a energia por token não foi medida.
+:::
+
+Dois Macs de consumo não derrotam a física, nem substituem uma estação de trabalho de alta bandwidth em robustez. O que essa arquitetura prova é que, quando você precifica cada microssegundo — barramento de memória compartilhado, interferência de socket no nível do processo, alinhamento de bloco Hadamard, latência de partida da ANE e pools de memória unificada — duas máquinas de 170 GB/s conseguem cooperar de perto o bastante para dobrar a inferência real de um modelo de 27B sobre uma mesa.

@@ -4,7 +4,7 @@
  * One file per track, matching the disjoint-directory rule content lanes already
  * follow: a single large registry would collide on every concurrent lane.
  */
-import { QWEN } from '~/lib/model-facts'
+import { ANEMLL_TP2, QWEN } from '~/lib/model-facts'
 import type { Figure } from './types'
 
 /**
@@ -44,6 +44,58 @@ const m3HeuristicPoints = HEURISTIC_SIZES_GB.map(
 const m5HeuristicPoints = HEURISTIC_SIZES_GB.map(
   (gb) => [gb, decodeHeuristic(M5_BANDWIDTH_GB_S, gb)] as const,
 )
+
+/**
+ * 11.6: matched 27 Nov two-Mac vs one-Mac curves and derived marks from
+ * `ANEMLL_TP2` (Anemll/anemll-forge@1f600566, Tables 8–9 / CSV transcriptions).
+ */
+const formatInt = (value: number, sep: ',' | '.'): string =>
+  Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, sep)
+
+const formatDec = (value: number, digits: number, decimal: '.' | ','): string =>
+  value.toFixed(digits).replace('.', decimal)
+
+const prefillRow = (rungK: number) => {
+  const row = ANEMLL_TP2.prefillMatched27Nov.find((item) => item.rungK === rungK)
+  if (!row) throw new Error(`Missing prefillMatched27Nov row for ${rungK}K`)
+  return row
+}
+
+const decodeRow = (rungK: number) => {
+  const row = ANEMLL_TP2.decodeThinkingOff27Nov.find((item) => item.rungK === rungK)
+  if (!row) throw new Error(`Missing decodeThinkingOff27Nov row for ${rungK}K`)
+  return row
+}
+
+const tp2Prefill8 = prefillRow(8)
+const tp2Prefill96 = prefillRow(96)
+const tp2Decode8 = decodeRow(8)
+const tp2Decode64 = decodeRow(64)
+const tp2Decode96 = decodeRow(96)
+
+const tp2PrefillOneMacPoints = ANEMLL_TP2.prefillMatched27Nov.map(
+  (row) => [row.rungK, row.oneMacTokS] as const,
+)
+const tp2PrefillTwoMacPoints = ANEMLL_TP2.prefillMatched27Nov.map(
+  (row) => [row.rungK, row.twoMacTokS] as const,
+)
+const tp2DecodeOneMacPoints = ANEMLL_TP2.decodeThinkingOff27Nov.map(
+  (row) => [row.rungK, row.oneMacTokS] as const,
+)
+const tp2DecodeTwoMacPoints = ANEMLL_TP2.decodeThinkingOff27Nov.map(
+  (row) => [row.rungK, row.twoMacTokS] as const,
+)
+
+const tp2PrefillMinSpeedup = Math.min(...ANEMLL_TP2.prefillMatched27Nov.map((row) => row.speedup))
+const tp2PrefillMaxSpeedup = Math.max(...ANEMLL_TP2.prefillMatched27Nov.map((row) => row.speedup))
+const tp2PrefillDropPct = Math.round((1 - tp2Prefill96.twoMacTokS / tp2Prefill8.twoMacTokS) * 100)
+const tp2Decode2to64 = ANEMLL_TP2.decodeThinkingOff27Nov.filter((row) => row.rungK <= 64)
+const tp2Decode2to64OneMin = Math.min(...tp2Decode2to64.map((row) => row.oneMacTokS))
+const tp2Decode2to64OneMax = Math.max(...tp2Decode2to64.map((row) => row.oneMacTokS))
+const tp2Decode2to64TwoMin = Math.min(...tp2Decode2to64.map((row) => row.twoMacTokS))
+const tp2Decode2to64TwoMax = Math.max(...tp2Decode2to64.map((row) => row.twoMacTokS))
+const tp2Decode2to64MinSpeedup = Math.min(...tp2Decode2to64.map((row) => row.weightedSpeedup))
+const tp2Decode2to64MaxSpeedup = Math.max(...tp2Decode2to64.map((row) => row.weightedSpeedup))
 
 export const TRACK_11_FIGURES = {
   /**
@@ -372,6 +424,299 @@ export const TRACK_11_FIGURES = {
             { label: { en: '~5 GiB activations', 'pt-br': '~5 GiB de ativações' }, detail: { en: 'transferred over the link', 'pt-br': 'transferidos pelo link' }, pigment: 'accent' },
             { label: { en: '~0.54 s at 10 GB/s', 'pt-br': '~0,54 s a 10 GB/s' }, detail: { en: 'symmetric planning heuristic (no overlap)', 'pt-br': 'heurística simétrica (sem sobreposição)' }, pigment: 'caution' },
             { label: { en: 'Bandwidth-bound', 'pt-br': 'Limitado por bandwidth' }, detail: { en: 'pays off on fit or long prefill', 'pt-br': 'compensa em capacidade ou prefill' }, pigment: 'success' },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 11.6: ANEMLL Forge two-Mac TP2 process isolation, 4-stage prefill pipeline,
+   * and decode verify with overlapped GPU work behind ANE vocabulary scoring.
+   */
+  't11-tp2-hybrid-pipeline': {
+    lesson: '11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid',
+    derivedFrom: '9-hardware-and-infrastructure/9.9-interconnects-and-clusters',
+    title: {
+      en: 'Two-Mac TP2: process isolation, prefill pipeline, and decode overlap',
+      'pt-br': 'TP2 em dois Macs: isolamento de processo, pipeline de prefill e sobreposição no decode',
+    },
+    caption: {
+      en: 'Every layer of Forge C1 Qwen3.8-27B splits across two Apple M6 Mac minis (170 GB/s each). Step through the three mechanisms that keep both chips busy without letting sockets or exchanges stall the compute units.',
+      'pt-br': 'Cada camada do Qwen3.8-27B Forge C1 é dividida entre dois Apple Mac mini M6 (170 GB/s cada). Avance pelos três mecanismos que mantêm ambos os chips ocupados sem deixar sockets ou trocas travarem o cálculo.',
+    },
+    steps: [
+      {
+        label: { en: 'Process isolation (1.7× fix)', 'pt-br': 'Isolamento de processo (ganho 1,7×)' },
+        caption: {
+          en: 'Holding even an idle Thunderbolt TCP socket inside the compute process slowed ANE calls from 570–628 µs to 1,000–1,062 µs (~1.7×). The worker keeps only a local Unix socket and shared memory to the API server, while all Thunderbolt sockets and RDMA move to a separate C helper, recovering 549–628 µs.',
+          'pt-br': 'Manter até um socket TCP ocioso sobre Thunderbolt dentro do processo de cálculo desacelerou chamadas na ANE de 570–628 µs para 1.000–1.062 µs (~1,7×). O worker mantém apenas um socket Unix local e memória compartilhada com o servidor API, enquanto todos os sockets Thunderbolt e RDMA vão para um helper em C separado, recuperando 549–628 µs.',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: 'API server (Mac 1)', 'pt-br': 'Servidor API (Mac 1)' }, detail: { en: 'Python · local Unix socket + shm', 'pt-br': 'Python · socket Unix local + shm' }, pigment: 'muted' },
+            { label: { en: 'Model worker (each Mac)', 'pt-br': 'Worker do modelo (cada Mac)' }, detail: { en: 'Metal 4 GPU + Core AI ANE · no Thunderbolt sockets', 'pt-br': 'GPU Metal 4 + ANE Core AI · sem sockets Thunderbolt' }, pigment: 'success' },
+            { label: { en: 'Shared-memory counters', 'pt-br': 'Contadores em memória compartilhada' }, detail: { en: 'zero-copy send buffer handoff', 'pt-br': 'entrega zero-copy no buffer de envio' }, pigment: 'accent' },
+            { label: { en: 'Network helper (C)', 'pt-br': 'Helper de rede (C)' }, detail: { en: 'RDMA 80 KiB (8-tok) in 19–23 µs · ANE stays 1.00×', 'pt-br': 'RDMA 80 KiB (8 tok) em 19–23 µs · ANE fica em 1,00×' }, pigment: 'success' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Prefill: 4-stage GPU + ANE ring', 'pt-br': 'Prefill: anel GPU + ANE em 4 estágios' },
+        caption: {
+          en: 'Up to 4,096 tokens enter as 512-token tiles in a 4-stage ring. The GPU runs attention on one tile while the ANE runs 3-bit→INT8 feed-forward on another. Mac 2’s ANE sets the pace up to 8K; GPU attention takes over past ~12K.',
+          'pt-br': 'Até 4.096 tokens entram como blocos de 512 tokens num anel de 4 estágios. A GPU executa attention num bloco enquanto a ANE executa a FFN 3-bit→INT8 noutro. A ANE do Mac 2 dita o ritmo até 8K; a attention na GPU assume acima de ~12K.',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: '512-token tiles (4 deep)', 'pt-br': 'Blocos de 512 tokens (4 níveis)' }, detail: { en: 'token IDs · avoids 330 MB/32K traffic', 'pt-br': 'IDs de tokens · evita 330 MB por 32K' }, pigment: 'muted' },
+            { label: { en: 'GPU attention half', 'pt-br': 'Metade de attention na GPU' }, detail: { en: 'FP8 P×V · all-reduce 1 (2.5 MiB/256)', 'pt-br': 'FP8 P×V · all-reduce 1 (2,5 MiB/256)' }, pigment: 'accent' },
+            { label: { en: 'ANE FFN half (zero-copy)', 'pt-br': 'Metade de FFN na ANE (zero-copy)' }, detail: { en: '3-bit→INT8 · 8,192 / 9,216 channels', 'pt-br': '3-bit→INT8 · 8.192 / 9.216 canais' }, pigment: 'accent' },
+            { label: { en: 'All-reduce 2 over RDMA', 'pt-br': 'All-reduce 2 via RDMA' }, detail: { en: `${formatDec(tp2PrefillMinSpeedup, 2, '.')}–${formatDec(tp2PrefillMaxSpeedup, 2, '.')}× faster (${formatInt(tp2Prefill96.twoMacTokS, ',')}–${formatInt(tp2Prefill8.twoMacTokS, ',')} tok/s)`, 'pt-br': `${formatDec(tp2PrefillMinSpeedup, 2, ',')}–${formatDec(tp2PrefillMaxSpeedup, 2, ',')}× mais rápido (${formatInt(tp2Prefill96.twoMacTokS, '.')}–${formatInt(tp2Prefill8.twoMacTokS, '.')} tok/s)` }, pigment: 'success' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Decode: GPU layers + ANE overlap', 'pt-br': 'Decode: GPU + sobreposição na ANE' },
+        caption: {
+          en: 'Because GPU and ANE share one 170 GB/s bus per Mac (164 GB/s measured together), 8-token decode verify runs all 64 layers on GPU with 128 × 80 KiB RDMA exchanges (3.05–5.95 ms worker wait including peer arrival and next-layer encoding; 16-token trees move 160 KiB/dir with 6.50 / 7.90 ms wait at 2K). Then two separate overlaps run: GPU draft prep behind verify’s ANE scoring, and 64-layer state commit behind the draft model’s ANE scoring.',
+          'pt-br': 'Como GPU e ANE dividem um único barramento de 170 GB/s por Mac (164 GB/s juntos), a verificação de 8 tokens roda as 64 camadas na GPU com 128 trocas RDMA de 80 KiB (3,05–5,95 ms de espera do worker incluindo chegada do par e codificação da próxima camada; árvores de 16 tokens movem 160 KiB/sentido com 6,50 / 7,90 ms em 2K). Depois rodam duas sobreposições separadas: preparo do draft na GPU atrás da pontuação ANE da verificação, e commit das 64 camadas atrás da pontuação ANE do draft.',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: '8-token verify block', 'pt-br': 'Bloco de verificação (8 tok)' }, detail: { en: 'local embedding lookup · 16-tok uses 160 KiB/dir', 'pt-br': 'embedding local · 16 tok usa 160 KiB/sentido' }, pigment: 'muted' },
+            { label: { en: '64 GPU layers + 128 RDMA', 'pt-br': '64 camadas GPU + 128 RDMA' }, detail: { en: '55.8–61.9 ms pass (3.05–5.95 ms wait, 8-tok)', 'pt-br': 'passagem 55,8–61,9 ms (3,05–5,95 ms espera, 8 tok)' }, pigment: 'accent' },
+            { label: { en: 'Verify ANE ∥ GPU draft prep', 'pt-br': 'ANE verify ∥ preparo draft GPU' }, detail: { en: '124,160 vocab rows (2.3–3.0 ms) ∥ TP2_PRE_KV', 'pt-br': '124.160 linhas vocab (2,3–3,0 ms) ∥ TP2_PRE_KV' }, pigment: 'caution' },
+            { label: { en: 'Draft ANE ∥ 64-layer commit', 'pt-br': 'ANE draft ∥ commit 64 camadas' }, detail: { en: 'GPU TP2 draft + ANE score ∥ commitRank64 · 67–78 ms', 'pt-br': 'draft GPU TP2 + ANE ∥ commitRank64 · 67–78 ms' }, pigment: 'success' },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 11.6: matched 27 Nov prefill and decode curves (Tables 8–9 / CSV table
+   * transcriptions), explicitly teaching the 96K early-stopping discrepancy
+   * (1.69× token-weighted vs 1.96× per-task geometric mean).
+   */
+  't11-tp2-matched-scaling': {
+    lesson: '11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid',
+    title: {
+      en: 'Matched 27 Nov scaling on two M6 Mac minis vs one',
+      'pt-br': 'Escala pareada (27 nov) em dois Mac mini M6 contra um',
+    },
+    caption: {
+      en: `Single-run matched comparison on Forge C1 Qwen3.8-27B (Tables 8–9; CSVs are table transcriptions because raw client outputs were not archived; ~5% desktop variance on Mac 1). Step 2 highlights why 96K token-weighted decode (${formatDec(tp2Decode96.weightedSpeedup, 2, '.')}×) understates the per-task geometric mean (${formatDec(tp2Decode96.geomeanSpeedup, 2, '.')}×).`,
+      'pt-br': `Comparação pareada em execução única no Qwen3.8-27B Forge C1 (Tabelas 8–9; os CSVs transcrevem as tabelas porque saídas brutas do cliente não foram arquivadas; ~5% de ruído de desktop no Mac 1). O passo 2 mostra por que o decode ponderado em 96K (${formatDec(tp2Decode96.weightedSpeedup, 2, ',')}×) subestima a média geométrica por tarefa (${formatDec(tp2Decode96.geomeanSpeedup, 2, ',')}×).`,
+    },
+    steps: [
+      {
+        label: { en: 'Cold prefill (8K–96K)', 'pt-br': 'Prefill a frio (8K–96K)' },
+        caption: {
+          en: `Two M6 Mac minis prefill ${formatDec(tp2PrefillMinSpeedup, 2, '.')}–${formatDec(tp2PrefillMaxSpeedup, 2, '.')}× faster than one (${formatInt(tp2Prefill8.twoMacTokS, ',')}→${formatInt(tp2Prefill96.twoMacTokS, ',')} vs ${formatInt(tp2Prefill8.oneMacTokS, ',')}→${formatInt(tp2Prefill96.oneMacTokS, ',')} tok/s). The ratio widens at 96K as each Mac splits both the KV cache and attention work, though absolute speed drops ${tp2PrefillDropPct}% from 8K to 96K as GPU attention grows.`,
+          'pt-br': `Dois Mac mini M6 fazem prefill ${formatDec(tp2PrefillMinSpeedup, 2, ',')}–${formatDec(tp2PrefillMaxSpeedup, 2, ',')}× mais rápido que um (${formatInt(tp2Prefill8.twoMacTokS, '.')}→${formatInt(tp2Prefill96.twoMacTokS, '.')} contra ${formatInt(tp2Prefill8.oneMacTokS, '.')}→${formatInt(tp2Prefill96.oneMacTokS, '.')} tok/s). A razão amplia em 96K conforme cada Mac divide o KV cache e a attention, embora a taxa caia ${tp2PrefillDropPct}% de 8K para 96K com o crescimento da attention na GPU.`,
+        },
+        body: {
+          kind: 'plot',
+          xAxis: {
+            label: { en: 'Context rung', 'pt-br': 'Faixa de contexto' },
+            scale: 'linear',
+            min: 0,
+            max: 100,
+            unit: 'K',
+          },
+          yAxis: {
+            label: { en: 'Cold prefill speed', 'pt-br': 'Velocidade de prefill a frio' },
+            scale: 'linear',
+            min: 0,
+            max: 1300,
+            unit: 'tok/s',
+          },
+          series: [
+            {
+              label: { en: 'One M6 Mac mini', 'pt-br': 'Um Mac mini M6' },
+              pigment: 'muted',
+              points: tp2PrefillOneMacPoints,
+              marks: [
+                {
+                  at: [tp2Prefill8.rungK, tp2Prefill8.oneMacTokS],
+                  label: {
+                    en: `${formatInt(tp2Prefill8.oneMacTokS, ',')} tok/s`,
+                    'pt-br': `${formatInt(tp2Prefill8.oneMacTokS, '.')} tok/s`,
+                  },
+                },
+                {
+                  at: [tp2Prefill96.rungK, tp2Prefill96.oneMacTokS],
+                  label: {
+                    en: `${formatInt(tp2Prefill96.oneMacTokS, ',')} tok/s`,
+                    'pt-br': `${formatInt(tp2Prefill96.oneMacTokS, '.')} tok/s`,
+                  },
+                },
+              ],
+            },
+            {
+              label: { en: 'Two M6 Mac minis (TP2)', 'pt-br': 'Dois Mac mini M6 (TP2)' },
+              pigment: 'accent',
+              points: tp2PrefillTwoMacPoints,
+              marks: [
+                {
+                  at: [tp2Prefill8.rungK, tp2Prefill8.twoMacTokS],
+                  label: {
+                    en: `${formatInt(tp2Prefill8.twoMacTokS, ',')} tok/s (${formatDec(tp2Prefill8.speedup, 2, '.')}×)`,
+                    'pt-br': `${formatInt(tp2Prefill8.twoMacTokS, '.')} tok/s (${formatDec(tp2Prefill8.speedup, 2, ',')}×)`,
+                  },
+                },
+                {
+                  at: [tp2Prefill96.rungK, tp2Prefill96.twoMacTokS],
+                  label: {
+                    en: `${formatInt(tp2Prefill96.twoMacTokS, ',')} tok/s (${formatDec(tp2Prefill96.speedup, 2, '.')}×)`,
+                    'pt-br': `${formatInt(tp2Prefill96.twoMacTokS, '.')} tok/s (${formatDec(tp2Prefill96.speedup, 2, ',')}×)`,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        label: { en: 'Decode & 96K metric trap', 'pt-br': 'Decode e a armadilha dos 96K' },
+        caption: {
+          en: `From 2K to 64K (thinking off), two Macs decode ${formatDec(tp2Decode2to64MinSpeedup, 2, '.')}–${formatDec(tp2Decode2to64MaxSpeedup, 2, '.')}× faster (${formatDec(tp2Decode2to64TwoMin, 1, '.')}–${formatDec(tp2Decode2to64TwoMax, 1, '.')} vs ${formatDec(tp2Decode2to64OneMin, 1, '.')}–${formatDec(tp2Decode2to64OneMax, 1, '.')} tok/s). At 96K, token-weighted speed drops to ${formatDec(tp2Decode96.twoMacTokS, 2, '.')} / ${formatDec(tp2Decode96.oneMacTokS, 2, '.')} = ${formatDec(tp2Decode96.weightedSpeedup, 2, '.')}× after MT-Bench 3 emitted 10.7× as many tokens on two Macs (320 vs 30), weighting slow prose heavily; task by task, two Macs win 1.72–2.13× (${formatDec(tp2Decode96.geomeanSpeedup, 2, '.')}× geomean; a fixed-length repeat would isolate the effect).`,
+          'pt-br': `De 2K a 64K (sem thinking), dois Macs decodificam ${formatDec(tp2Decode2to64MinSpeedup, 2, ',')}–${formatDec(tp2Decode2to64MaxSpeedup, 2, ',')}× mais rápido (${formatDec(tp2Decode2to64TwoMin, 1, ',')}–${formatDec(tp2Decode2to64TwoMax, 1, ',')} contra ${formatDec(tp2Decode2to64OneMin, 1, ',')}–${formatDec(tp2Decode2to64OneMax, 1, ',')} tok/s). Em 96K, a taxa ponderada por tokens cai para ${formatDec(tp2Decode96.twoMacTokS, 2, ',')} / ${formatDec(tp2Decode96.oneMacTokS, 2, ',')} = ${formatDec(tp2Decode96.weightedSpeedup, 2, ',')}× após MT-Bench 3 emitir 10,7× mais tokens em dois Macs (320 contra 30), pesando forte a prosa lenta; tarefa por tarefa, dois Macs vencem por 1,72–2,13× (média geométrica de ${formatDec(tp2Decode96.geomeanSpeedup, 2, ',')}×; uma repetição com comprimento fixo isolaria o efeito).`,
+        },
+        body: {
+          kind: 'plot',
+          xAxis: {
+            label: { en: 'Context rung', 'pt-br': 'Faixa de contexto' },
+            scale: 'linear',
+            min: 0,
+            max: 100,
+            unit: 'K',
+          },
+          yAxis: {
+            label: { en: 'Token-weighted decode speed', 'pt-br': 'Decode ponderado por tokens' },
+            scale: 'linear',
+            min: 0,
+            max: 95,
+            unit: 'tok/s',
+          },
+          series: [
+            {
+              label: { en: 'One M6 Mac mini', 'pt-br': 'Um Mac mini M6' },
+              pigment: 'muted',
+              points: tp2DecodeOneMacPoints,
+              marks: [
+                {
+                  at: [tp2Decode8.rungK, tp2Decode8.oneMacTokS],
+                  label: {
+                    en: `${formatDec(tp2Decode8.oneMacTokS, 1, '.')} tok/s`,
+                    'pt-br': `${formatDec(tp2Decode8.oneMacTokS, 1, ',')} tok/s`,
+                  },
+                },
+                {
+                  at: [tp2Decode96.rungK, tp2Decode96.oneMacTokS],
+                  label: {
+                    en: `${formatDec(tp2Decode96.oneMacTokS, 1, '.')} tok/s`,
+                    'pt-br': `${formatDec(tp2Decode96.oneMacTokS, 1, ',')} tok/s`,
+                  },
+                },
+              ],
+            },
+            {
+              label: { en: 'Two M6 Mac minis (TP2)', 'pt-br': 'Dois Mac mini M6 (TP2)' },
+              pigment: 'success',
+              points: tp2DecodeTwoMacPoints,
+              marks: [
+                {
+                  at: [tp2Decode8.rungK, tp2Decode8.twoMacTokS],
+                  label: {
+                    en: `${formatDec(tp2Decode8.twoMacTokS, 1, '.')} tok/s (${formatDec(tp2Decode8.weightedSpeedup, 2, '.')}×)`,
+                    'pt-br': `${formatDec(tp2Decode8.twoMacTokS, 1, ',')} tok/s (${formatDec(tp2Decode8.weightedSpeedup, 2, ',')}×)`,
+                  },
+                },
+                {
+                  at: [tp2Decode64.rungK, tp2Decode64.twoMacTokS],
+                  label: {
+                    en: `${formatDec(tp2Decode64.twoMacTokS, 1, '.')} tok/s (${formatDec(tp2Decode64.weightedSpeedup, 2, '.')}×)`,
+                    'pt-br': `${formatDec(tp2Decode64.twoMacTokS, 1, ',')} tok/s (${formatDec(tp2Decode64.weightedSpeedup, 2, ',')}×)`,
+                  },
+                },
+                {
+                  at: [tp2Decode96.rungK, tp2Decode96.twoMacTokS],
+                  label: {
+                    en: `${formatDec(tp2Decode96.twoMacTokS, 1, '.')} (${formatDec(tp2Decode96.weightedSpeedup, 2, '.')}× wtd / ${formatDec(tp2Decode96.geomeanSpeedup, 2, '.')}× geomean)`,
+                    'pt-br': `${formatDec(tp2Decode96.twoMacTokS, 1, ',')} (${formatDec(tp2Decode96.weightedSpeedup, 2, ',')}× pond. / ${formatDec(tp2Decode96.geomeanSpeedup, 2, ',')}× geom.)`,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 11.6: 28 Nov 5-layer draft-model placement study (Table 16), showing why
+   * fixed per-call ANE start-up latency (0.20–0.27 ms × 10 calls) defeats
+   * split-ANE drafting while GPU TP2 wins single-block and DP2 dual-ANE wins
+   * two-branch trees.
+   */
+  't11-tp2-draft-placement': {
+    lesson: '11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid',
+    title: {
+      en: 'Five ways to place the 5-layer draft model (28 Nov study)',
+      'pt-br': 'Cinco formas de alocar o draft model de 5 camadas (estudo de 28 nov)',
+    },
+    caption: {
+      en: 'Measured on 5 distinct layers (8 tokens, no cache reuse) on M6. Splitting the small draft across two ANEs adds 2.0–2.5 ms of per-call start-up latency and cancels the halved weights.',
+      'pt-br': 'Medido em 5 camadas distintas (8 tokens, sem reuso de cache) no M6. Dividir o draft pequeno entre duas ANEs soma 2,0–2,5 ms de latência fixa de partida e anula o ganho de dividir os pesos.',
+    },
+    steps: [
+      {
+        label: { en: 'Why split ANE loses', 'pt-br': 'Por que dividir na ANE perde' },
+        caption: {
+          en: 'Each ANE invocation pays 0.20–0.27 ms of fixed start-up cost. Splitting 5 layers into 10 ANE calls adds 2.0–2.5 ms, landing at ~7.38 ms — barely faster than one fused ANE call on one Mac (7.477 ms).',
+          'pt-br': 'Cada chamada à ANE paga 0,20–0,27 ms de custo fixo de partida. Dividir 5 camadas em 10 chamadas à ANE soma 2,0–2,5 ms, resultando em ~7,38 ms — quase igual a uma única chamada fundida numa ANE (7,477 ms).',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: '1 fused ANE (baseline)', 'pt-br': '1 ANE fundida (base)' }, detail: { en: '7.477 ms · 125.1 GB/s · 0 exchanges', 'pt-br': '7,477 ms · 125,1 GB/s · 0 trocas' }, pigment: 'muted' },
+            { label: { en: 'Split over 2 ANEs', 'pt-br': 'Dividido nas 2 ANEs' }, detail: { en: '~7.38 ms · 2.0–2.5 ms start-up (1.01×)', 'pt-br': '~7,38 ms · 2,0–2,5 ms de partida (1,01×)' }, pigment: 'danger' },
+            { label: { en: 'GPU attn + ANE FFN', 'pt-br': 'GPU attn + ANE FFN' }, detail: { en: '~6.07 ms · still pays 5 ANE starts', 'pt-br': '~6,07 ms · ainda paga 5 partidas ANE' }, pigment: 'caution' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Single-block winner: GPU TP2', 'pt-br': 'Vencedor de 1 bloco: GPU TP2' },
+        caption: {
+          en: 'Running the balanced 8,704 / 8,704 draft across both GPUs avoids ANE call start-up and hides input preparation behind the previous verify’s ANE vocabulary scoring: 4.72–4.95 ms (7.8 ms total with scoring at 2K).',
+          'pt-br': 'Rodar o draft balanceado (8.704 / 8.704) nas duas GPUs evita a partida da ANE e esconde o preparo de entradas atrás da pontuação de vocabulário na ANE da verificação anterior: 4,72–4,95 ms (7,8 ms com pontuação em 2K).',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: 'ANE + GPU shared FFN', 'pt-br': 'FFN dividida ANE + GPU' }, detail: { en: '~5.1–5.3 ms · hits shared-bus wall', 'pt-br': '~5,1–5,3 ms · bate no teto do barramento' }, pigment: 'caution' },
+            { label: { en: 'Split over 2 GPUs (served)', 'pt-br': 'Dividido nas 2 GPUs (servido)' }, detail: { en: '4.72–4.95 ms · 197.7 GB/s · fastest 1-block', 'pt-br': '4,72–4,95 ms · 197,7 GB/s · mais rápido p/ 1 bloco' }, pigment: 'success' },
+            { label: { en: '+ Dual ANE scoring ∥ commit', 'pt-br': '+ Pontuação 2 ANEs ∥ commit' }, detail: { en: '7.8 ms at 2K (7.9–8.5 ms live)', 'pt-br': '7,8 ms em 2K (7,9–8,5 ms ao vivo)' }, pigment: 'success' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Two-branch future: DP2 ANEs', 'pt-br': 'Futuro de 2 ramos: DP2 nas ANEs' },
+        caption: {
+          en: 'Placing one full fused draft model on each Mac’s ANE (DP2) runs both branches concurrently with zero RDMA exchanges and produces two candidate blocks in 7.477 ms total (3.74 ms per block, 250.1 GB/s combined) — ideal for diverging sampled-reasoning trees.',
+          'pt-br': 'Colocar um draft model completo fundido na ANE de cada Mac (DP2) executa ambos os ramos simultaneamente sem trocas RDMA e gera dois blocos candidatos em 7,477 ms no total (3,74 ms por bloco, 250,1 GB/s combinados) — ideal para árvores divergentes em raciocínio amostrado.',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: 'Mac 1 ANE ∥ Mac 2 ANE (DP2)', 'pt-br': 'ANE Mac 1 ∥ ANE Mac 2 (DP2)' }, detail: { en: 'Branch A ∥ Branch B · 1 fused call each · 0 RDMA', 'pt-br': 'Ramo A ∥ Ramo B · 1 chamada fundida cada · 0 RDMA' }, pigment: 'accent' },
+            { label: { en: 'Combined 2-branch output', 'pt-br': 'Saída combinada (2 ramos)' }, detail: { en: '7.477 ms total · 3.74 ms/block · 250.1 GB/s', 'pt-br': '7,477 ms total · 3,74 ms/bloco · 250,1 GB/s' }, pigment: 'success' },
           ],
         },
       },
