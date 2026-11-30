@@ -98,7 +98,7 @@ def _next_closing_angle(text: str) -> list[int]:
     seen_rparen = False
     for i in range(n - 1, -1, -1):
         ch = text[i]
-        if ch == "\n":
+        if ch in ("\n", "\r"):
             last_gt = -1
             seen_rparen = False
         elif not escaped[i]:

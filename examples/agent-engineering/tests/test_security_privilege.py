@@ -147,6 +147,7 @@ class SafeRendering(unittest.TestCase):
             "Check (x < y) then [open](internal/export)",
             "Check (x < y) then [open](internal/export) and (a > b)",
             "[lead](<unclosed [open](internal/export) >",
+            "[lead](<x>\r[open](internal/export)",
         ):
             with self.subTest(payload=payload):
                 rendered = render_untrusted(payload)
