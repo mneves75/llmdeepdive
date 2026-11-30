@@ -88,6 +88,7 @@ const tp2DecodeTwoMacPoints = ANEMLL_TP2.decodeThinkingOff27Nov.map(
 
 const tp2PrefillMinSpeedup = Math.min(...ANEMLL_TP2.prefillMatched27Nov.map((row) => row.speedup))
 const tp2PrefillMaxSpeedup = Math.max(...ANEMLL_TP2.prefillMatched27Nov.map((row) => row.speedup))
+const tp2PrefillDropPct = Math.round((1 - tp2Prefill96.twoMacTokS / tp2Prefill8.twoMacTokS) * 100)
 const tp2Decode2to64 = ANEMLL_TP2.decodeThinkingOff27Nov.filter((row) => row.rungK <= 64)
 const tp2Decode2to64OneMin = Math.min(...tp2Decode2to64.map((row) => row.oneMacTokS))
 const tp2Decode2to64OneMax = Math.max(...tp2Decode2to64.map((row) => row.oneMacTokS))
@@ -515,8 +516,8 @@ export const TRACK_11_FIGURES = {
       {
         label: { en: 'Cold prefill (8K–96K)', 'pt-br': 'Prefill a frio (8K–96K)' },
         caption: {
-          en: `Two M6 Mac minis prefill ${formatDec(tp2PrefillMinSpeedup, 2, '.')}–${formatDec(tp2PrefillMaxSpeedup, 2, '.')}× faster than one (${formatInt(tp2Prefill8.twoMacTokS, ',')}→${formatInt(tp2Prefill96.twoMacTokS, ',')} vs ${formatInt(tp2Prefill8.oneMacTokS, ',')}→${formatInt(tp2Prefill96.oneMacTokS, ',')} tok/s). The ratio widens at 96K as each Mac splits both the KV cache and attention work, though absolute speed drops 31% from 8K to 96K as GPU attention grows.`,
-          'pt-br': `Dois Mac mini M6 fazem prefill ${formatDec(tp2PrefillMinSpeedup, 2, ',')}–${formatDec(tp2PrefillMaxSpeedup, 2, ',')}× mais rápido que um (${formatInt(tp2Prefill8.twoMacTokS, '.')}→${formatInt(tp2Prefill96.twoMacTokS, '.')} contra ${formatInt(tp2Prefill8.oneMacTokS, '.')}→${formatInt(tp2Prefill96.oneMacTokS, '.')} tok/s). A razão amplia em 96K conforme cada Mac divide o KV cache e a attention, embora a taxa caia 31% de 8K para 96K com o crescimento da attention na GPU.`,
+          en: `Two M6 Mac minis prefill ${formatDec(tp2PrefillMinSpeedup, 2, '.')}–${formatDec(tp2PrefillMaxSpeedup, 2, '.')}× faster than one (${formatInt(tp2Prefill8.twoMacTokS, ',')}→${formatInt(tp2Prefill96.twoMacTokS, ',')} vs ${formatInt(tp2Prefill8.oneMacTokS, ',')}→${formatInt(tp2Prefill96.oneMacTokS, ',')} tok/s). The ratio widens at 96K as each Mac splits both the KV cache and attention work, though absolute speed drops ${tp2PrefillDropPct}% from 8K to 96K as GPU attention grows.`,
+          'pt-br': `Dois Mac mini M6 fazem prefill ${formatDec(tp2PrefillMinSpeedup, 2, ',')}–${formatDec(tp2PrefillMaxSpeedup, 2, ',')}× mais rápido que um (${formatInt(tp2Prefill8.twoMacTokS, '.')}→${formatInt(tp2Prefill96.twoMacTokS, '.')} contra ${formatInt(tp2Prefill8.oneMacTokS, '.')}→${formatInt(tp2Prefill96.oneMacTokS, '.')} tok/s). A razão amplia em 96K conforme cada Mac divide o KV cache e a attention, embora a taxa caia ${tp2PrefillDropPct}% de 8K para 96K com o crescimento da attention na GPU.`,
         },
         body: {
           kind: 'plot',

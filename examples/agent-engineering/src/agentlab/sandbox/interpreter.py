@@ -131,14 +131,16 @@ def collect_artifacts(out: Path, max_count: int, max_bytes: int) -> tuple[list[A
             except OSError:
                 rejected.append(f"{name}: not a regular file")
                 continue
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                os.close(fd)
+                rejected.append(f"{name}: not a regular file")
+                continue
+            if info.st_size > budget:
+                os.close(fd)
+                rejected.append(f"{name}: over the artifact size budget")
+                continue
             with os.fdopen(fd, "rb") as file:
-                info = os.fstat(file.fileno())
-                if not stat.S_ISREG(info.st_mode):
-                    rejected.append(f"{name}: not a regular file")
-                    continue
-                if info.st_size > budget:
-                    rejected.append(f"{name}: over the artifact size budget")
-                    continue
                 data = file.read(budget + 1)[:budget]
             budget -= len(data)
             artifacts.append(Artifact(name=name, size=len(data), sha256=hashlib.sha256(data).hexdigest(), content=data))

@@ -36,6 +36,16 @@ class CollectArtifactsDirFdRace(unittest.TestCase):
             self.assertEqual(len(artifacts), 1)
             self.assertEqual(artifacts[0].content, b"legitimate-artifact")
 
+    def test_ordinary_subdirectory_is_rejected_without_raising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            out.mkdir()
+            (out / "subdir").mkdir()
+            (out / "ok.txt").write_bytes(b"hello")
+            artifacts, rejected = collect_artifacts(out, max_count=4, max_bytes=1024)
+            self.assertEqual([a.name for a in artifacts], ["ok.txt"])
+            self.assertEqual(rejected, ["subdir: not a regular file"])
+
 
 if __name__ == "__main__":
     unittest.main()

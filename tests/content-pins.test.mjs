@@ -15,7 +15,7 @@ import { objectArrayField, splitFrontmatter } from '../scripts/content-utils.mjs
 
 const LESSONS = 'src/content/lessons'
 const REPO_NAMES = 'ggml-org\\/llama\\.cpp|ml-explore\\/mlx-lm|ml-explore\\/mlx|ddalcu\\/mlx-serve|ashhart\\/TensorFold|Anemll\\/anemll-forge|Anemll\\/tb4-rdma-enabler'
-const PINNED = new RegExp(`github\\.com\\/(${REPO_NAMES})\\/(?:blob|tree|releases\\/tag)\\/([^/"\\s)]+)`, 'giu')
+const PINNED = new RegExp(`https?:\\/\\/github\\.com\\/(${REPO_NAMES})\\/(?:blob|tree|releases\\/tag)\\/([^/"\\s)]+)`, 'giu')
 const BARE_OR_FLOATING = new RegExp(`https?:\\/\\/github\\.com\\/(${REPO_NAMES})(?![\\w.-])(?:\\/(?:blob|tree)\\/(?:main|master|HEAD|RDMA-tp2|RDMA)\\b|(?!\\/(?:blob|tree|releases\\/tag|discussions|issues|pull)\\/))`, 'giu')
 
 const EXPECTED_PINS = new Map([
@@ -125,6 +125,7 @@ test('lesson 11.6 pins both Anemll repos, couples 96K metrics to labels, and avo
   for (const locale of ['en', 'pt-br']) {
     const file = `src/content/lessons/${locale}/11-mac-studio-ultra-and-mlx/11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid.mdx`
     const l116 = readFileSync(file, 'utf8')
+    const { frontmatter, body } = splitFrontmatter(file)
     const revs = revisionsByRepo(l116)
     for (const requiredRepo of ['anemll/anemll-forge', 'anemll/tb4-rdma-enabler']) {
       const cited = revs.get(requiredRepo) ?? new Set()
@@ -133,11 +134,15 @@ test('lesson 11.6 pins both Anemll repos, couples 96K metrics to labels, and avo
     assert.match(l116, /M6/u, `${locale} 11.6 must attribute hardware to M6 Mac minis`)
     assert.match(l116, /Forge C1/u, `${locale} 11.6 must name the Forge C1 quantized coding-adapter build`)
     assert.match(l116, /TN3205/u, `${locale} 11.6 must cite Apple TN3205 Thunderbolt 5 RDMA support`)
-    assert.match(l116, /1[.,]69[×x]?\s*(?:token-weighted|ponderado)|(?:token-weighted|ponderado)[^.\n]{0,80}1[.,]69/iu, `${locale} 11.6 must couple 1.69x with token-weighted decode`)
-    assert.match(l116, /1[.,]96[×x]?\s*(?:per-task\s+)?(?:geometric mean|média geométrica)|(?:geometric mean|média geométrica)[^.\n]{0,140}1[.,]96/iu, `${locale} 11.6 must couple 1.96x with geometric mean`)
     assert.match(l116, /1[.,]70/u, `${locale} 11.6 must report the 1.70x idle Thunderbolt socket slowdown`)
+    // Verify 96K metric-to-label coupling in BOTH frontmatter (teachBack/quiz) and body prose.
+    assert.match(frontmatter, /1[.,]69[×x]?\s*(?:token-weighted|ponderado)|(?:token-weighted|ponderado)[^.\n]{0,80}1[.,]69/iu, `${locale} 11.6 frontmatter must couple 1.69x with token-weighted decode`)
+    assert.match(frontmatter, /1[.,]96[×x]?\s*(?:per-task\s+)?(?:geometric mean|média geométrica)|(?:geometric mean|média geométrica)[^.\n]{0,140}1[.,]96/iu, `${locale} 11.6 frontmatter must couple 1.96x with geometric mean`)
+    assert.match(body, /59[.,]36[^.\n]{0,60}35[.,]18[^.\n]{0,30}1[.,]69/iu, `${locale} 11.6 body must couple 59.36 / 35.18 with 1.69x`)
+    assert.match(body, /(?:geometric mean|média geométrica)[^.\n]{0,160}1[.,]96/iu, `${locale} 11.6 body must couple geometric mean with 1.96x`)
+    assert.doesNotMatch(body, /59[.,]36[^.\n]{0,60}35[.,]18[^.\n]{0,30}1[.,]96/iu, `${locale} 11.6 body must not swap 1.96x into the token-weighted ratio`)
+    assert.doesNotMatch(body, /(?:geometric mean|média geométrica)[^.\n]{0,160}1[.,]69/iu, `${locale} 11.6 body must not swap 1.69x into the geometric mean`)
 
-    const { frontmatter } = splitFrontmatter(file)
     const quiz = objectArrayField(frontmatter, 'quiz', file) ?? []
     assert.equal(quiz.length, 3)
     const shortestCount = quiz.filter((q) => {
@@ -166,10 +171,12 @@ test('201.4 tok/s 8-stream Qwen3.8-27B benchmark is attributed to 64 GB M5 Pro (
   }
 })
 
-test('the pin reader sees a mixed pin, lowercase repo names, and unpinned/floating URLs (control)', () => {
+test('the pin reader sees a mixed pin, lowercase repo names, ignores lookalike hosts, and catches unpinned URLs (control)', () => {
   const text = 'https://github.com/ggml-org/llama.cpp/blob/b11380/tools/server/README.md and https://github.com/ggml-org/llama.cpp/tree/b11381/docs and https://github.com/anemll/anemll-forge/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/paper.md'
   assert.deepEqual([...revisionsByRepo(text).get('ggml-org/llama.cpp')], ['b11380', 'b11381'])
   assert.deepEqual([...revisionsByRepo(text).get('anemll/anemll-forge')], ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'])
+  const lookalike = 'https://evil-github.com/Anemll/anemll-forge/blob/1f6005666a5e2a7b0e147d9613431319aa2edb08/docs/papers/tp2-two-mac/paper.md'
+  assert.equal(revisionsByRepo(lookalike).size, 0)
   const unpinned = 'See https://github.com/ashhart/TensorFold and https://github.com/ashhart/tensorfold/blob/main/README.md and https://github.com/anemll/anemll-forge/tree/RDMA-tp2/docs/papers/tp2-two-mac'
   assert.equal(unpinnedRepoUrls(unpinned).length, 3)
 })

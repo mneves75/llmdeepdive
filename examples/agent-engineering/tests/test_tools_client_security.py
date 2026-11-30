@@ -6,6 +6,7 @@ import json
 import unittest
 
 from agentlab.tools.client import McpClient, ProtocolViolation, RequestTimeout
+from agentlab.tools.server import SUBSCRIPTION_KEY
 
 
 class _FloodTransport:
@@ -38,6 +39,32 @@ class McpClientHardening(unittest.TestCase):
         client = McpClient(_FloodTransport([json.dumps({"jsonrpc": "2.0", "method": "notifications/tools/list_changed", "params": ["bad"]})]), timeout_s=1.0)
         with self.assertRaises(ProtocolViolation):
             client.poll()
+
+    def test_subscription_timeout_drops_stale_subscription_and_ignores_late_reply(self):
+        transport = _FloodTransport([])
+        client = McpClient(transport, timeout_s=0.05)
+        with self.assertRaises(RequestTimeout):
+            client.subscribe_to_tool_changes()
+        # A list_changed notification for the timed-out subscription id (1) must not mark the catalog stale.
+        transport._messages.append(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/tools/list_changed",
+                    "params": {"_meta": {SUBSCRIPTION_KEY: 1}},
+                }
+            )
+        )
+        client.poll()
+        self.assertFalse(client.catalog.stale)
+        # A late response for timed-out id 1 is ignored while request id 2 settles cleanly.
+        transport._messages.extend(
+            [
+                json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete"}}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"resultType": "complete", "ok": True}}),
+            ]
+        )
+        self.assertEqual(client.request("server/discover"), {"resultType": "complete", "ok": True})
 
 
 if __name__ == "__main__":

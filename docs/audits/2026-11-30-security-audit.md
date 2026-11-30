@@ -48,4 +48,5 @@
 - `node scripts/content-excerpts.mjs`: **314/314** excerpts match verbatim.
 - `examples/agent-engineering`: core tests (`tests/`), `tests_frameworks` (7/7), `tests_browser` (35/35), plus `test_security_privilege`, `test_tools_client_security`, `test_sandbox_interpreter_security` all PASS.
 - `examples/qwen-local-lab`: Python `unittest` (9/9) + Node `worker.test.cjs` (12/12) PASS.
-- Website: `gitleaks` (0 leaks), `node scripts/private-refs.mjs` (0 leaks), full `tests/` suite + CSP / budget gates PASS.
+- Website: `gitleaks` (0 leaks), `node scripts/private-refs.mjs` (0 leaks), full `tests/` suite (352/352) + CSP / budget gates PASS.
+- Independent verification refinements (`gpt-6.2-sol`, high): fixed `_match_delimiters` unrelated `<` handling via linear `_next_closing_angle`, prevented dict-key collapse in `_scrub_secret`, cancelled pending subscription IDs on `RequestTimeout` and bounded `StdioTransport._lines` (`MAX_STDIO_QUEUE = 1024`) in `tools/client.py`, and moved `os.fstat(fd)` before `os.fdopen` in `collect_artifacts` so ordinary subdirectories are rejected cleanly instead of raising `IsADirectoryError` (`17.4` excerpts synced, `314/314` PASS).

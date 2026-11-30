@@ -40,7 +40,7 @@ Transport = Callable[[str, dict[str, str], dict], JsonValue]
 
 
 def _scrub_secret(value: JsonValue, secret: str) -> JsonValue:
-    """Recursively replace ``secret`` in strings and dict keys without JSON-escaping gaps."""
+    """Recursively replace ``secret`` in strings and dict keys without JSON-escaping gaps or key collisions."""
     if not secret:
         return value
     if isinstance(value, str):
@@ -48,7 +48,16 @@ def _scrub_secret(value: JsonValue, secret: str) -> JsonValue:
     if isinstance(value, list):
         return [_scrub_secret(item, secret) for item in value]
     if isinstance(value, dict):
-        return {key.replace(secret, "[redacted]"): _scrub_secret(val, secret) for key, val in value.items()}
+        scrubbed: dict[str, JsonValue] = {}
+        for key, val in value.items():
+            new_key = key.replace(secret, "[redacted]")
+            if new_key in scrubbed:
+                suffix = 2
+                while f"{new_key}_{suffix}" in scrubbed:
+                    suffix += 1
+                new_key = f"{new_key}_{suffix}"
+            scrubbed[new_key] = _scrub_secret(val, secret)
+        return scrubbed
     return value
 
 
@@ -73,28 +82,48 @@ REF_DEF = re.compile(r"^[ \t]{0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?\S[^
 BARE_URL = re.compile(r"(?:\b[a-zA-Z][a-zA-Z0-9+.-]+:|(?<![A-Za-z0-9:/])//|\bwww\.)\S+", re.IGNORECASE)
 
 
+def _next_closing_angle(text: str) -> list[int]:
+    """For each index, store the next unescaped ``>`` on the same line, or -1 if none."""
+    n = len(text)
+    escaped = [False] * n
+    i = 0
+    while i < n:
+        if text[i] == "\\" and i + 1 < n:
+            escaped[i + 1] = True
+            i += 2
+            continue
+        i += 1
+    next_gt = [-1] * n
+    last_gt = -1
+    for i in range(n - 1, -1, -1):
+        if text[i] == "\n":
+            last_gt = -1
+        elif text[i] == ">" and not escaped[i]:
+            last_gt = i
+        next_gt[i] = last_gt
+    return next_gt
+
+
 def _match_delimiters(text: str, open_ch: str, close_ch: str, *, allow_angle: bool = False) -> dict[int, int]:
     """Precompute matching delimiter indices in one linear pass, avoiding O(N^2) rescans."""
     matches: dict[int, int] = {}
     stack: list[int] = []
-    in_angle = False
+    next_gt = _next_closing_angle(text) if allow_angle else []
     i = 0
     while i < len(text):
         ch = text[i]
         if ch == "\\":
             i += 2
             continue
-        if ch == "\n":
-            in_angle = False
-        elif allow_angle and stack and ch == "<" and not in_angle:
-            in_angle = True
-        elif allow_angle and ch == ">" and in_angle:
-            in_angle = False
-        elif not in_angle:
-            if ch == open_ch:
-                stack.append(i)
-            elif ch == close_ch and stack:
-                matches[stack.pop()] = i
+        if allow_angle and stack and ch == "<":
+            close_gt = next_gt[i]
+            if close_gt != -1:
+                i = close_gt + 1
+                continue
+        if ch == open_ch:
+            stack.append(i)
+        elif ch == close_ch and stack:
+            matches[stack.pop()] = i
         i += 1
     return matches
 

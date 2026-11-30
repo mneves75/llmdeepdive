@@ -92,6 +92,17 @@ class Broker(unittest.TestCase):
         self.assertEqual(reply["echo"], "Bearer [redacted]")
         self.assertEqual(reply["[redacted]"], ["val:[redacted]"])
 
+    def test_redacted_keys_do_not_silently_overwrite_existing_keys(self):
+        broker = CredentialBroker(
+            routes={"lookup_po": "https://erp.example.test/po"},
+            secret=SECRET,
+            transport=lambda url, headers, args: {SECRET: "first", "[redacted]": "second"},
+        )
+        reply = broker.call("lookup_po", {"po_id": "PO-1001"})
+        self.assertEqual(len(reply), 2)
+        self.assertEqual(set(reply.values()), {"first", "second"})
+        self.assertNotIn(SECRET, repr(reply))
+
 
 class SafeRendering(unittest.TestCase):
     def test_markup_is_shown_as_text(self):
@@ -130,6 +141,11 @@ class SafeRendering(unittest.TestCase):
         elapsed = time.monotonic() - start
         self.assertEqual(len(rendered), 25_000)
         self.assertLess(elapsed, 1.0)
+
+    def test_unrelated_angle_bracket_does_not_preserve_later_relative_link(self):
+        rendered = render_untrusted("Check (x < y) then [open](internal/export)")
+        self.assertNotIn("internal/export", rendered)
+        self.assertIn("open [link removed]", rendered)
 
 
 if __name__ == "__main__":
