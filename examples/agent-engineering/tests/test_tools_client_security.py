@@ -66,6 +66,30 @@ class McpClientHardening(unittest.TestCase):
         )
         self.assertEqual(client.request("server/discover"), {"resultType": "complete", "ok": True})
 
+    def test_subscription_parse_error_clears_subscription_and_pending_id(self):
+        transport = _FloodTransport(["not-valid-json"])
+        client = McpClient(transport, timeout_s=0.1)
+        with self.assertRaises(ProtocolViolation):
+            client.subscribe_to_tool_changes()
+        transport._messages.append(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/tools/list_changed",
+                    "params": {"_meta": {SUBSCRIPTION_KEY: 1}},
+                }
+            )
+        )
+        client.poll()
+        self.assertFalse(client.catalog.stale)
+        transport._messages.extend(
+            [
+                json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete"}}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"resultType": "complete", "ok": True}}),
+            ]
+        )
+        self.assertEqual(client.request("server/discover"), {"resultType": "complete", "ok": True})
+
 
 if __name__ == "__main__":
     unittest.main()

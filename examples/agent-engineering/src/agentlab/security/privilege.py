@@ -83,7 +83,7 @@ BARE_URL = re.compile(r"(?:\b[a-zA-Z][a-zA-Z0-9+.-]+:|(?<![A-Za-z0-9:/])//|\bwww
 
 
 def _next_closing_angle(text: str) -> list[int]:
-    """For each index, store the next unescaped ``>`` on the same line, or -1 if none."""
+    """For each index, store the next unescaped ``>`` followed by ``)`` on the same line, or -1."""
     n = len(text)
     escaped = [False] * n
     i = 0
@@ -95,11 +95,17 @@ def _next_closing_angle(text: str) -> list[int]:
         i += 1
     next_gt = [-1] * n
     last_gt = -1
+    seen_rparen = False
     for i in range(n - 1, -1, -1):
-        if text[i] == "\n":
+        ch = text[i]
+        if ch == "\n":
             last_gt = -1
-        elif text[i] == ">" and not escaped[i]:
-            last_gt = i
+            seen_rparen = False
+        elif not escaped[i]:
+            if ch == ")":
+                seen_rparen = True
+            elif ch == ">" and seen_rparen:
+                last_gt = i
         next_gt[i] = last_gt
     return next_gt
 
@@ -109,21 +115,28 @@ def _match_delimiters(text: str, open_ch: str, close_ch: str, *, allow_angle: bo
     matches: dict[int, int] = {}
     stack: list[int] = []
     next_gt = _next_closing_angle(text) if allow_angle else []
+    after_link_open = False
     i = 0
     while i < len(text):
         ch = text[i]
         if ch == "\\":
+            after_link_open = False
             i += 2
             continue
-        if allow_angle and stack and ch == "<":
+        if allow_angle and after_link_open and ch == "<":
+            after_link_open = False
             close_gt = next_gt[i]
             if close_gt != -1:
                 i = close_gt + 1
                 continue
         if ch == open_ch:
             stack.append(i)
+            after_link_open = allow_angle and i > 0 and text[i - 1] == "]"
         elif ch == close_ch and stack:
             matches[stack.pop()] = i
+            after_link_open = False
+        elif ch not in (" ", "\t"):
+            after_link_open = False
         i += 1
     return matches
 

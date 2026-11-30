@@ -58,6 +58,8 @@ class StdioTransport:
     """Launches the server as a child process and exchanges one JSON message per line."""
 
     def __init__(self, argv: list[str], env: Mapping[str, str] | None = None, max_queue: int = MAX_STDIO_QUEUE) -> None:
+        if max_queue <= 0:
+            raise ValueError("max_queue must be positive")
         # The server gets only what the caller passes; by default just PATH, never the caller's tokens.
         child_env = dict(env) if env is not None else {"PATH": os.environ.get("PATH", "")}
         self.process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=child_env)
@@ -238,40 +240,37 @@ class McpClient:
         """Open a subscriptions/listen stream; its response only comes when the stream ends."""
         request_id = self._pending.new_id()
         self._subscription = request_id
-        self._send(request_id, "subscriptions/listen", {"notifications": {"toolsListChanged": True}})
-        deadline = time.monotonic() + self._timeout_s
-        while True:
-            remaining = deadline - time.monotonic()
-            try:
+        acked = False
+        settled_self = False
+        try:
+            self._send(request_id, "subscriptions/listen", {"notifications": {"toolsListChanged": True}})
+            deadline = time.monotonic() + self._timeout_s
+            while True:
+                remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise RequestTimeout(f"no subscription acknowledgement within {self._timeout_s} s")
                 message = self._next_message(remaining)
-            except RequestTimeout:
-                self._pending.cancel(request_id)
+                if "id" in message:
+                    settled = self._pending.settle(message)
+                    if settled == request_id:
+                        settled_self = True
+                        if "error" in message:
+                            self._raise_remote_error(message["error"])
+                    raise ProtocolViolation("unexpected response while waiting for subscription acknowledgement")
+                self._on_notification(message)
+                if message.get("method") == "notifications/subscriptions/acknowledged":
+                    params = message.get("params")
+                    if not isinstance(params, dict) or not isinstance(params.get("notifications"), dict):
+                        raise ProtocolViolation("malformed subscription acknowledgement")
+                    if params["notifications"].get("toolsListChanged") is not True:
+                        raise ProtocolViolation("server did not agree to send tool-list changes")
+                    acked = True
+                    return
+        finally:
+            if not acked:
+                if not settled_self:
+                    self._pending.cancel(request_id)
                 self._subscription = None
-                raise
-            if "id" in message:
-                settled = self._pending.settle(message)
-                if settled == request_id:
-                    self._subscription = None
-                    if "error" in message:
-                        self._raise_remote_error(message["error"])
-                else:
-                    self._pending.cancel(request_id)
-                    self._subscription = None
-                raise ProtocolViolation("unexpected response while waiting for subscription acknowledgement")
-            self._on_notification(message)
-            if message.get("method") == "notifications/subscriptions/acknowledged":
-                params = message.get("params")
-                if not isinstance(params, dict) or not isinstance(params.get("notifications"), dict):
-                    self._pending.cancel(request_id)
-                    self._subscription = None
-                    raise ProtocolViolation("malformed subscription acknowledgement")
-                if params["notifications"].get("toolsListChanged") is not True:
-                    self._pending.cancel(request_id)
-                    self._subscription = None
-                    raise ProtocolViolation("server did not agree to send tool-list changes")
-                return
 
     def list_tools(self, max_pages: int = 20) -> list[dict]:
         """Follow cursors to the end, but not forever: a server could hand out cursors endlessly."""

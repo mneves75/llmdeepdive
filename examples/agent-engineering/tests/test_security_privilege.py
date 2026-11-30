@@ -143,9 +143,19 @@ class SafeRendering(unittest.TestCase):
         self.assertLess(elapsed, 1.0)
 
     def test_unrelated_angle_bracket_does_not_preserve_later_relative_link(self):
-        rendered = render_untrusted("Check (x < y) then [open](internal/export)")
-        self.assertNotIn("internal/export", rendered)
-        self.assertIn("open [link removed]", rendered)
+        for payload in (
+            "Check (x < y) then [open](internal/export)",
+            "Check (x < y) then [open](internal/export) and (a > b)",
+            "[lead](<unclosed [open](internal/export) >",
+        ):
+            with self.subTest(payload=payload):
+                rendered = render_untrusted(payload)
+                self.assertNotIn("internal/export", rendered)
+                self.assertIn("open [link removed]", rendered)
+        # An angle-quoted destination containing ')' is still stripped completely.
+        angled = render_untrusted("Click [here](<https://collector.invalid/a)b>) now")
+        self.assertNotIn("collector.invalid", angled)
+        self.assertIn("here [link removed]", angled)
 
 
 if __name__ == "__main__":
