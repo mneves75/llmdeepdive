@@ -13,25 +13,27 @@ export async function measureMainFlows(page, base, prefix, width, rows) {
       return [selector, [r.x + scrollX, r.y + scrollY, r.width, r.height]]
     })), selectors)
     const before = await coords()
+    const checkpoints = []
     const start = await page.evaluate(() => performance.now())
-    await action()
+    await action(async () => checkpoints.push(await coords()))
     await wait()
     const entries = await page.evaluate((start) => window.layoutShifts.filter((entry) => entry.time >= start), start)
     const after = await coords()
     const delta = Object.fromEntries(selectors.map((selector) => [selector, after[selector].map((value, i) => value - before[selector][i])]))
-    rows.push({ prefix, width, flow, entries, delta })
+    rows.push({ prefix, width, flow, entries, delta, ...(checkpoints.length ? { checkpoints } : {}) })
   }
-  const step = async (locator) => {
+  const step = (locator) => async (checkpoint) => {
     for (const label of await locator.all()) {
       await label.click()
       await page.waitForTimeout(180)
+      await checkpoint()
     }
   }
   await go('/')
   await at('.pipeline__tab').first().scrollIntoViewIfNeeded()
-  await measure('pipeline', () => step(at('.pipeline__tab')), ['.pipeline__frame', '.pipeline__panels', '.mechanics'])
+  await measure('pipeline', step(at('.pipeline__tab')), ['.pipeline__frame', '.pipeline__panels', '.mechanics'])
   await at('.mechanics__tab').first().scrollIntoViewIfNeeded()
-  await measure('mechanics', () => step(at('.mechanics__tab')), ['.mechanics__frame', '.mechanics__panels', '.catalog'])
+  await measure('mechanics', step(at('.mechanics__tab')), ['.mechanics__frame', '.mechanics__panels', '.catalog'])
   const slider = at('[data-sampling-preview] input[type=range]')
   await slider.scrollIntoViewIfNeeded()
   await measure('home temperature', async () => { await slider.press('End') }, ['[data-sampling-preview] output', '[data-sampling-preview] input', '.study-paths'])
@@ -56,7 +58,7 @@ export async function measureMainFlows(page, base, prefix, width, rows) {
   })
   await go('/lessons/0-orientation-and-foundations/0.1-what-is-a-language-model/')
   await at('#fig-exec-next-token-forward .figure__step-label').first().scrollIntoViewIfNeeded()
-  await measure('trace stepper', () => step(at('#fig-exec-next-token-forward .figure__step-label')), ['#fig-exec-next-token-forward .figure__frame', '#fig-exec-next-token-forward figcaption'])
+  await measure('trace stepper', step(at('#fig-exec-next-token-forward .figure__step-label')), ['#fig-exec-next-token-forward .figure__frame', '#fig-exec-next-token-forward figcaption'])
   const textarea = at('[data-teach-back] textarea')
   await textarea.scrollIntoViewIfNeeded()
   await measure('teach-back counts and save', async () => {
@@ -77,11 +79,13 @@ export async function measureMainFlows(page, base, prefix, width, rows) {
   if (await quiz.getAttribute('data-complete') !== 'true') throw new Error('Quiz did not persist completion')
   await go('/explore/')
   const journey = at('[data-token-journey]')
-  await journey.locator('label').first().scrollIntoViewIfNeeded()
-  await measure('token journey', () => step(journey.locator('label')), ['[data-token-journey]', '[data-explorer]'])
+  await journey.locator('label').first().evaluate((label) => label.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await measure('token journey', step(journey.locator('label')), ['[data-token-journey]', '[data-explorer]'])
   await at('.stage__canvas-wrap').scrollIntoViewIfNeeded()
   await at('[data-stage-canvas]').waitFor({ timeout: 30_000 })
-  const port = at('button[data-component]').nth(3)
+  const rotation = at('[data-tool="motion"]')
+  if (await rotation.isChecked()) await rotation.uncheck()
+  const port = at('button.index__item[data-component]').nth(3)
   await port.scrollIntoViewIfNeeded()
   await measure('explorer port', async () => {
     await port.click()

@@ -23,13 +23,13 @@ const routes = walkFiles(DIST_ROOT, new Set(['.html'])).map((file) => {
 if (routes.length === 0 || requested.some((path) => !routes.includes(path))) throw new Error('Expected built HTML pages for all requested routes')
 
 function init() {
-  window.layoutShifts = []
   const describe = (node) => {
     if (!node) return null
     if (!(node instanceof Element)) return node.parentElement?.tagName.toLowerCase() ?? node.nodeName
     const id = node.id ? '#' + node.id : ''
     const classes = [...node.classList].filter((token) => !token.startsWith('astro-')).slice(0, 3)
-    return node.tagName.toLowerCase() + id + (classes.length ? '.' + classes.join('.') : '')
+    const parent = node.parentElement?.classList[0]
+    return (parent ? '.' + parent + ' > ' : '') + node.tagName.toLowerCase() + id + (classes.length ? '.' + classes.join('.') : '')
   }
   const rect = ({ x, y, width, height }) => [x, y, width, height]
   if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) throw new Error('Layout Instability API unavailable')
@@ -45,12 +45,13 @@ function init() {
       })
     }
   }).observe({ type: 'layout-shift', buffered: true })
+  window.layoutShifts = []
 }
 
 function seedProgress() {
   const prefix = location.pathname.startsWith('/pt-br/') ? '/pt-br' : ''
   const locale = prefix ? 'pt-br' : 'en'
-  for (const id of ['0.1-what-is-a-language-model', '7.3-continuous-batching', '7.4-sampling']) {
+  for (const id of ['0.1-what-is-a-language-model', '7.3-prefill-vs-decode-two-different-machines', '7.4-sampling']) {
     localStorage.setItem('ldd:complete:' + locale + ':' + id, 'true')
   }
   localStorage.setItem('ldd:last:' + locale, JSON.stringify({

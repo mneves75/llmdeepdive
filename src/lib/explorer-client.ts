@@ -69,8 +69,8 @@ export function mountExplorer(root: HTMLElement): Cleanup {
   const annotations = root.querySelector<HTMLElement>('#specimen-annotations')
   const field = root.querySelector<HTMLElement>('.stage__field') ?? root
   const wrap = root.querySelector<HTMLElement>('.stage__canvas-wrap')
-  const key = root.querySelector<HTMLElement>('.stage__key')
-  const keyItems = [...root.querySelectorAll<HTMLElement>('[data-layer-anchor]')]
+  const key = root.querySelector<HTMLElement>('[data-layer-key]')
+  const keyItems = [...(key?.querySelectorAll<HTMLElement>('[data-layer-anchor]') ?? [])]
   const leader = (id: string): SVGPathElement | null => root.querySelector<SVGPathElement>(`[data-leader="${id}"]`)
   const selectLeader = leader('select')
   const isolateBtn = root.querySelector<HTMLButtonElement>('[data-tool="isolate"]')
@@ -294,7 +294,7 @@ export function mountExplorer(root: HTMLElement): Cleanup {
 
     function pinKey(pinned: boolean): void {
       if (!key) return
-      key.toggleAttribute('data-pinned', pinned)
+      key.hidden = !pinned
       if (pinned) return
       for (const item of keyItems) item.style.transform = ''
       for (const item of keyItems) leader(item.dataset.layerAnchor ?? '')?.setAttribute('d', '')
@@ -308,7 +308,7 @@ export function mountExplorer(root: HTMLElement): Cleanup {
       // Layer key: each entry in the left margin at its deck's height, with a
       // leader to the deck's left silhouette. Written straight to the nodes:
       // no framework re-render while the model turns.
-      if (key?.hasAttribute('data-pinned')) {
+      if (key && !key.hidden) {
         let floor = EDGE
         const rows = keyItems
           .map((item, index) => ({ item, index, edge: deckSilhouette(stage.camera, item.dataset.layerAnchor ?? '', width, height) }))
@@ -348,7 +348,7 @@ export function mountExplorer(root: HTMLElement): Cleanup {
       // Floating: an elbow leader rising away from the model's axis, the label
       // hung from its end and kept inside the stage.
       // Always to the right: the layer key owns the left margin.
-      const outward = key?.hasAttribute('data-pinned') || pos.x >= width / 2 ? 1 : -1
+      const outward = (key && !key.hidden) || pos.x >= width / 2 ? 1 : -1
       const elbowX = pos.x + outward * LEADER_RUN
       const elbowY = pos.y - LEADER_RISE
       // The card starts past the instrument's silhouette, never over a port;
