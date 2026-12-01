@@ -579,7 +579,7 @@ export const TRACK_1_FIGURES = {
    */
   'exec-bpe-merge-run': {
     lesson: '1.2-tokenization-i',
-    title: { en: 'Live trace: byte-level BPE encoding a word', 'pt-br': 'Execução ao vivo: BPE em nível de bytes codificando texto' },
+    title: { en: 'Byte-level BPE encoding a word', 'pt-br': 'BPE em nível de bytes codificando texto' },
     caption: {
       en: 'Illustrative byte-level BPE trace showing why no string ever hits an out-of-vocabulary error: every unknown word falls back to its 256 UTF-8 base bytes.',
       'pt-br': 'Rastro ilustrativo de BPE em nível de bytes mostrando por que nenhuma string gera erro de vocabulário desconhecido: toda palavra rara cai nos 256 bytes UTF-8 de base.',

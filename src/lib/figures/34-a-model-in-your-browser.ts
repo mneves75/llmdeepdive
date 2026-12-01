@@ -431,7 +431,7 @@ export const TRACK_34_FIGURES = {
    */
   'exec-browser-tab-local-run': {
     lesson: '34.1-what-runs-where',
-    title: { en: 'Live trace: one Qwen3-0.6B turn inside a browser tab', 'pt-br': 'Execução ao vivo: um turno do Qwen3-0.6B dentro de uma aba do navegador' },
+    title: { en: 'One Qwen3-0.6B turn inside a browser tab', 'pt-br': 'Um turno do Qwen3-0.6B dentro de uma aba do navegador' },
     caption: {
       en: 'Exact numbers from `examples/qwen-local-lab/` (Qwen3-0.6B, 28 layers, 2,048-token window — distinct from Qwen3.8-27B). Once weights are verified and cached, inference runs with zero network requests.',
       'pt-br': 'Números exatos de `examples/qwen-local-lab/` (Qwen3-0.6B, 28 camadas, janela de 2.048 tokens — distinto do Qwen3.8-27B). Após verificar e guardar os pesos no cache, a inferência roda com zero requisições de rede.',

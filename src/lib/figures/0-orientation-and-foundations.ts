@@ -390,7 +390,7 @@ export const TRACK_0_FIGURES = {
    */
   'exec-next-token-forward': {
     lesson: '0.1-what-is-a-language-model',
-    title: { en: 'Live trace: one forward pass of Qwen3.8-27B', 'pt-br': 'Execução ao vivo: um forward pass do Qwen3.8-27B' },
+    title: { en: 'One forward pass of Qwen3.8-27B', 'pt-br': 'Um forward pass do Qwen3.8-27B' },
     caption: {
       en: 'Follow one prompt through four concrete runtime states. Widths (248,320 output rows, 248,077 mapped ids, 64 layers) are published Qwen3.8-27B facts; candidate probabilities are illustrative.',
       'pt-br': 'Acompanhe um prompt por quatro estados concretos de execução. As dimensões (248.320 linhas de saída, 248.077 ids mapeados, 64 camadas) são fatos publicados do Qwen3.8-27B; as probabilidades são ilustrativas.',

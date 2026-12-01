@@ -2,6 +2,8 @@
 
 Measured directly against `src/content/lessons/en/` and `src/lib/figures/` at `v0.23.0` (`3df42e1`), then paired with the 20 flagship bilingual `trace` execution artifacts introduced in `v0.24.0`.
 
+The inventory covers all 35 tracks. The 20 new traces show authored or calculated states. Some use dimensions from a model card or a measured source, and others use illustrative inputs. A reader steps through the states in the article. Labs with real execution are listed separately.
+
 ## Full 35-track baseline (EN corpus, 239 lessons, 251 figures)
 
 | Track | Lessons | Avg words | Max words (lesson) | Figs | Stepped | Single | Labs | Max unbroken prose (words) | Priority |
@@ -44,7 +46,7 @@ Measured directly against `src/content/lessons/en/` and `src/lib/figures/` at `v
 
 ## v0.24.0 Flagship Bilingual `trace` Execution Artifacts (20 artifacts across all 3 parts)
 
-| # | Part | Lesson | New `trace` Figure ID | Frames | What the learner watches execute |
+| # | Part | Lesson | New `trace` Figure ID | Frames | What the learner inspects |
 |---:|---|---|---|---:|---|
 | 1 | Models | `0.1-what-is-a-language-model` | `exec-next-token-forward` | 4 | Prompt → BPE IDs → 248,320 logits (`248,077` mapped + `243` unmapped) → illustrative softmax & decoding rule picking `"Paris"` |
 | 2 | Models | `1.2-tokenization-i` | `exec-bpe-merge-run` | 4 | UTF-8 bytes → highest-frequency pair merge → subword vocabulary lookup → round-trip decode |

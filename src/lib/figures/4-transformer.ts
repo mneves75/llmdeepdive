@@ -947,7 +947,7 @@ export const TRACK_4_FIGURES = {
    */
   'exec-self-attention-step': {
     lesson: '4.2-self-attention',
-    title: { en: 'Live trace: one query attending to three tokens', 'pt-br': 'Execução ao vivo: uma query atendendo três tokens' },
+    title: { en: 'One query attending to three tokens', 'pt-br': 'Uma query atendendo três tokens' },
     caption: {
       en: 'Follow the exact 2D worked example from this lesson: dot products score each key, softmax converts scores into weights summing to 1, and the output blends the three value vectors.',
       'pt-br': 'Acompanhe o exemplo 2D exato desta aula: produtos escalares pontuam cada key, o softmax converte pontuações em pesos que somam 1 e a saída combina os três vetores value.',
@@ -1025,7 +1025,7 @@ export const TRACK_4_FIGURES = {
    */
   'exec-moe-router-step': {
     lesson: '4.18-mixture-of-experts',
-    title: { en: 'Live trace: routing one token across 64 experts (top-8)', 'pt-br': 'Execução ao vivo: roteando um token entre 64 experts (top-8)' },
+    title: { en: 'Routing one token across 64 experts (top-8)', 'pt-br': 'Roteando um token entre 64 experts (top-8)' },
     caption: {
       en: 'Step through one token in this lesson’s 64-expert, top-8 counterfactual (built on Qwen3.8-27B’s 5,120 hidden width and 17,408 active FFN budget — not a shipped dense checkpoint).',
       'pt-br': 'Acompanhe um token no contrafactual de 64 experts e top-8 desta aula (construído sobre a largura oculta de 5.120 e orçamento ativo de 17.408 do Qwen3.8-27B — não é o checkpoint denso publicado).',

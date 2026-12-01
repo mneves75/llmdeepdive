@@ -729,7 +729,7 @@ export const TRACK_11_FIGURES = {
    */
   'exec-tp2-rdma-decode': {
     lesson: '11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid',
-    title: { en: 'Live trace: one two-Mac TP2 RDMA verify step (Forge C1)', 'pt-br': 'Execução ao vivo: um passo de verificação TP2 RDMA em dois Macs (Forge C1)' },
+    title: { en: 'One two-Mac TP2 RDMA verify step (Forge C1)', 'pt-br': 'Um passo de verificação TP2 RDMA em dois Macs (Forge C1)' },
     caption: {
       en: 'Exact numbers from the pinned ANEMLL Forge TP2 paper across two 170 GB/s M6 Mac minis with side-loaded TB4 RDMA: 27 Nov matched throughput run (`r20c`), 28 Nov FFN imbalance profile, and a separate live one-Mac top-token agreement check.',
       'pt-br': 'Números exatos do artigo fixado ANEMLL Forge TP2 em dois Mac mini M6 de 170 GB/s com TB4 RDMA: throughput pareado de 27 nov (`r20c`), perfil de desbalanceamento FFN de 28 nov e checagem separada de acordo no token de topo contra 1 Mac.',

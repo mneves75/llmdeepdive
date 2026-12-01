@@ -312,7 +312,7 @@ export const TRACK_15_FIGURES = {
    */
   'exec-tool-contract-gate': {
     lesson: '15.1-from-model-output-to-a-tool-request',
-    title: { en: 'Live trace: from raw model output to an authorized tool call', 'pt-br': 'Execução ao vivo: da saída bruta do modelo à chamada autorizada' },
+    title: { en: 'From raw model output to an authorized tool call', 'pt-br': 'Da saída bruta do modelo à chamada autorizada' },
     caption: {
       en: 'Every tool invocation crosses two separate gates: first strict shape validation (forbidding unknown fields and silent coercion), then runtime authorization using a controller-owned Principal.',
       'pt-br': 'Toda chamada de ferramenta passa por dois portões separados: primeiro validação estrita de forma (vetando campos extras e coerção silenciosa), depois autorização usando o Principal do controlador.',

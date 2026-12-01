@@ -727,7 +727,7 @@ export const TRACK_6_FIGURES = {
    */
   'exec-test-time-reasoning': {
     lesson: '6.9-reasoning-models-test-time-compute-and-long-cot',
-    title: { en: 'Live trace: test-time compute inside a thinking request', 'pt-br': 'Execução ao vivo: computação em tempo de teste no modo thinking' },
+    title: { en: 'Test-time compute inside a thinking request', 'pt-br': 'Computação em tempo de teste no modo thinking' },
     caption: {
       en: 'Follow the exact numbers from this lesson: Qwen3.8-27B’s two presets on logits 4.0 vs 3.0, the 4,096-token truncation budget, and the 23,654-token history inflation from preserve_thinking.',
       'pt-br': 'Acompanhe os números exatos desta aula: os dois presets do Qwen3.8-27B sobre logits 4,0 vs 3,0, o limite de 4.096 tokens e a inflação de 23.654 tokens com preserve_thinking.',

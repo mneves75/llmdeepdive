@@ -360,7 +360,7 @@ export const TRACK_21_FIGURES = {
    */
   'exec-bounded-repair-loop': {
     lesson: '21.3-repair-with-a-bounded-context',
-    title: { en: 'Live trace: one bounded self-correction attempt', 'pt-br': 'Execução ao vivo: uma tentativa limitada de autocorreção' },
+    title: { en: 'One bounded self-correction attempt', 'pt-br': 'Uma tentativa limitada de autocorreção' },
     caption: {
       en: 'Each attempt starts from a clean snapshot, receives only the distilled failing assertion (not a raw log dump), enforces a strict patch policy, and stops cleanly when the budget expires.',
       'pt-br': 'Cada tentativa parte de um snapshot limpo, recebe só a asserção que falhou (não um despejo bruto de logs), aplica política estrita de patch e para de forma limpa ao fim do orçamento.',
