@@ -382,4 +382,111 @@ export const TRACK_0_FIGURES = {
       ],
     },
   },
+
+  /**
+   * 0.1 execution trace: watch one real prompt cross the Qwen3.8-27B contract
+   * frame by frame — raw text, mapped IDs, 248,320 logits vs 248,077 mapped
+   * rows, and an illustrative softmax + decoding choice.
+   */
+  'exec-next-token-forward': {
+    lesson: '0.1-what-is-a-language-model',
+    title: { en: 'Live trace: one forward pass of Qwen3.8-27B', 'pt-br': 'Execução ao vivo: um forward pass do Qwen3.8-27B' },
+    caption: {
+      en: 'Follow one prompt through four concrete runtime states. Widths (248,320 output rows, 248,077 mapped ids, 64 layers) are published Qwen3.8-27B facts; candidate probabilities are illustrative.',
+      'pt-br': 'Acompanhe um prompt por quatro estados concretos de execução. As dimensões (248.320 linhas de saída, 248.077 ids mapeados, 64 camadas) são fatos publicados do Qwen3.8-27B; as probabilidades são ilustrativas.',
+    },
+    steps: [
+      {
+        label: { en: 'Encode prompt', 'pt-br': 'Codificar prompt' },
+        caption: {
+          en: 'Before any neural network layer runs, the tokenizer splits text into subword ids drawn from its 248,077 mapped entries.',
+          'pt-br': 'Antes de qualquer camada da rede rodar, o tokenizer divide o texto em ids de subpalavras dentre suas 248.077 entradas mapeadas.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Convert raw characters into integer vocabulary ids', 'pt-br': 'Converter caracteres brutos em ids inteiros do vocabulário' },
+          rows: [
+            { lane: { en: 'Input text', 'pt-br': 'Texto de entrada' }, role: 'input', value: { en: '"The capital of France is"', 'pt-br': '"A capital da França é"' }, pigment: 'muted' },
+            {
+              lane: { en: 'Tokenizer', 'pt-br': 'Tokenizer' },
+              role: 'process',
+              value: {
+                en: `maps pieces inside ${both(TOKENIZER_MAPPED_IDS).en} valid ids`,
+                'pt-br': `mapeia pedaços dentro de ${both(TOKENIZER_MAPPED_IDS)['pt-br']} ids válidos`,
+              },
+              note: { en: 'Each id selects one 5,120-number row from the embedding table.', 'pt-br': 'Cada id seleciona uma linha de 5.120 números na tabela de embeddings.' },
+              pigment: 'accent',
+              changed: true,
+            },
+            { lane: { en: 'Model state', 'pt-br': 'Estado do modelo' }, role: 'state', value: { en: 'weights frozen (inference only)', 'pt-br': 'pesos congelados (apenas inferência)' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Run 64 layers', 'pt-br': 'Rodar 64 camadas' },
+        caption: {
+          en: 'The sequence travels through 48 Gated DeltaNet layers and 16 full-attention layers; nothing is looked up in a Q&A database.',
+          'pt-br': 'A sequência atravessa 48 camadas Gated DeltaNet e 16 camadas de atenção completa; nada é buscado num banco de perguntas e respostas.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Mix context across layers into one final hidden vector', 'pt-br': 'Misturar o contexto nas camadas até um único vetor oculto final' },
+          rows: [
+            { lane: { en: 'Embedding matrix', 'pt-br': 'Matriz de embeddings' }, role: 'state', value: { en: 'seq_len vectors, each 5,120 numbers wide', 'pt-br': 'seq_len vetores, cada um com 5.120 números' }, pigment: 'muted' },
+            {
+              lane: { en: '64-layer stack', 'pt-br': 'Pilha de 64 camadas' },
+              role: 'process',
+              value: { en: '48 Gated DeltaNet + 16 GQA attention layers', 'pt-br': '48 camadas Gated DeltaNet + 16 camadas de atenção GQA' },
+              note: { en: 'Only 1 layer in 4 uses classic full attention; all 64 refine the last position.', 'pt-br': 'Só 1 camada em 4 usa atenção completa clássica; todas as 64 refinam a última posição.' },
+              pigment: 'accent',
+              changed: true,
+            },
+            { lane: { en: 'Final hidden state', 'pt-br': 'Estado oculto final' }, role: 'state', value: { en: '1 vector of 5,120 numbers for the next slot', 'pt-br': '1 vetor de 5.120 números para a próxima posição' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Score all rows', 'pt-br': 'Pontuar linhas' },
+        caption: {
+          en: 'The output matrix projects 5,120 numbers into 248,320 raw logits: 248,077 mapped ids plus 243 unmapped rows.',
+          'pt-br': 'A matriz de saída projeta 5.120 números em 248.320 logits brutos: 248.077 ids mapeados mais 243 linhas sem mapeamento.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Score every output-tensor row before masking and softmax', 'pt-br': 'Pontuar cada linha do tensor de saída antes do mascaramento e softmax' },
+          rows: [
+            {
+              lane: { en: 'Output logits', 'pt-br': 'Logits de saída' },
+              role: 'process',
+              value: {
+                en: `${both(QWEN.vocabSize.value).en} raw scores (${both(TOKENIZER_MAPPED_IDS).en} mapped + ${UNMAPPED_ROWS} unmapped)`,
+                'pt-br': `${both(QWEN.vocabSize.value)['pt-br']} pontuações brutas (${both(TOKENIZER_MAPPED_IDS)['pt-br']} mapeadas + ${UNMAPPED_ROWS} sem mapa)`,
+              },
+              note: { en: 'Unbounded scores — not probabilities and not a truth check.', 'pt-br': 'Pontuações sem limite — não são probabilidades nem checagem factual.' },
+              pigment: 'accent',
+              changed: true,
+            },
+            { lane: { en: 'Illustrative top', 'pt-br': 'Topo ilustrativo' }, role: 'state', value: { en: '"Paris" leads sharply after softmax (illustrative ~86%)', 'pt-br': '"Paris" lidera com folga após softmax (ilustrativo ~86%)' }, pigment: 'success', changed: true, meter: 86 },
+            { lane: { en: 'Other candidates', 'pt-br': 'Outros candidatos' }, role: 'state', value: { en: 'punctuation, "known", "located", … split remaining ~14%', 'pt-br': 'pontuação, "conhecida", "localizada", … dividem os ~14% restantes' }, pigment: 'muted', meter: 14 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Decode 1 token', 'pt-br': 'Decodificar 1 token' },
+        caption: {
+          en: 'A separate runtime decoding rule picks one mapped token and appends it to the context for the next step.',
+          'pt-br': 'Uma regra de decodificação separada no runtime escolhe um token mapeado e o anexa ao contexto para o passo seguinte.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Select one token externally and extend the context loop', 'pt-br': 'Selecionar um token fora do modelo e estender o loop de contexto' },
+          rows: [
+            { lane: { en: 'Decoding rule', 'pt-br': 'Regra de decodificação' }, role: 'tool', value: { en: 'instruct preset (T = 0.7) vs thinking preset (T = 1.0)', 'pt-br': 'preset instruct (T = 0,7) vs preset thinking (T = 1,0)' }, note: { en: 'Changes outputs without touching a single model weight.', 'pt-br': 'Muda a saída sem alterar um único peso do modelo.' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Emitted token', 'pt-br': 'Token emitido' }, role: 'output', value: { en: '" Paris" → appended to context (cap 262,144 tokens)', 'pt-br': '" Paris" → anexado ao contexto (limite 262.144 tokens)' }, pigment: 'success', changed: true },
+            { lane: { en: 'Next decode step', 'pt-br': 'Próximo passo' }, role: 'verdict', value: { en: 'Passes the single new token through all 64 layers, reusing cached prefix state', 'pt-br': 'Passa só o novo token pelas 64 camadas, reutilizando o estado em cache do prefixo' }, pigment: 'muted' },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

@@ -305,4 +305,79 @@ export const TRACK_15_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 15.1 execution trace: shows how untrusted model JSON crosses strict schema
+   * validation, trusted Principal injection, and audited tool execution.
+   */
+  'exec-tool-contract-gate': {
+    lesson: '15.1-from-model-output-to-a-tool-request',
+    title: { en: 'Live trace: from raw model output to an authorized tool call', 'pt-br': 'Execução ao vivo: da saída bruta do modelo à chamada autorizada' },
+    caption: {
+      en: 'Every tool invocation crosses two separate gates: first strict shape validation (forbidding unknown fields and silent coercion), then runtime authorization using a controller-owned Principal.',
+      'pt-br': 'Toda chamada de ferramenta passa por dois portões separados: primeiro validação estrita de forma (vetando campos extras e coerção silenciosa), depois autorização usando o Principal do controlador.',
+    },
+    steps: [
+      {
+        label: { en: 'Raw model JSON', 'pt-br': 'JSON bruto do modelo' },
+        caption: {
+          en: 'The model emits untrusted text proposing a tool name and arguments — including a smuggled tenant_id field it has no authority to choose.',
+          'pt-br': 'O modelo emite texto não confiável propondo nome e argumentos da ferramenta — incluindo um campo tenant_id infiltrado que ele não tem autoridade para escolher.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Treat model tool arguments as untrusted external input', 'pt-br': 'Tratar os argumentos gerados pelo modelo como entrada externa não confiável' },
+          rows: [
+            { lane: { en: 'Model proposal', 'pt-br': 'Proposta do modelo' }, role: 'input', value: { en: '{"tool":"get_po","po_id":"PO-1002","tenant_id":"other"}', 'pt-br': '{"tool":"get_po","po_id":"PO-1002","tenant_id":"outro"}' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Trust level', 'pt-br': 'Nível de confiança' }, role: 'state', value: { en: 'Untrusted bytes — never passed directly to a tool handler', 'pt-br': 'Bytes não confiáveis — nunca passam direto ao handler da ferramenta' }, pigment: 'danger', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Strict schema gate', 'pt-br': 'Portão de schema' },
+        caption: {
+          en: 'Strict validation rejects unknown fields (extra="forbid") and wrong types instead of silently dropping or coercing them.',
+          'pt-br': 'A validação estrita rejeita campos desconhecidos (extra="forbid") e tipos errados em vez de descartá-los ou convertê-los silenciosamente.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Reject unknown fields and type mismatches before execution', 'pt-br': 'Rejeitar campos desconhecidos e tipos incorretos antes da execução' },
+          rows: [
+            { lane: { en: 'Unknown field check', 'pt-br': 'Checagem de campo extra' }, role: 'process', value: { en: 'extra="forbid" flags unexpected "tenant_id" → rejected', 'pt-br': 'extra="forbid" barra o campo inesperado "tenant_id" → rejeitado' }, pigment: 'danger', changed: true },
+            { lane: { en: 'Clean retry payload', 'pt-br': 'Payload limpo' }, role: 'state', value: { en: '{"tool":"get_po","po_id":"PO-1002"} → schema valid', 'pt-br': '{"tool":"get_po","po_id":"PO-1002"} → schema válido' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Inject Principal', 'pt-br': 'Injetar Principal' },
+        caption: {
+          en: 'Valid shape is not permission: the trusted runtime binds caller identity and tenant from session auth, then checks policy.',
+          'pt-br': 'Forma válida não é permissão: o runtime confiável injeta identidade e tenant vindos da sessão autenticada e verifica a política.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Derive identity and authorization strictly from the trusted runtime', 'pt-br': 'Derivar identidade e autorização estritamente do runtime confiável' },
+          rows: [
+            { lane: { en: 'Trusted Principal', 'pt-br': 'Principal confiável' }, role: 'tool', value: { en: 'tenant="acme", role="ap_clerk" (injected by controller)', 'pt-br': 'tenant="acme", role="ap_clerk" (injetado pelo controlador)' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Policy verdict', 'pt-br': 'Veredito de política' }, role: 'verdict', value: { en: 'purchases:read allowed for acme/PO-1002', 'pt-br': 'purchases:read permitido para acme/PO-1002' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Execute & log', 'pt-br': 'Executar e auditar' },
+        caption: {
+          en: 'The handler runs scoped to the runtime’s Principal, appends a timestamped audit entry, and returns a structured observation to the model.',
+          'pt-br': 'O handler roda restrito ao Principal do runtime, grava um evento de auditoria com horário e devolve uma observação estruturada ao modelo.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Return bounded, audited observations to the next turn', 'pt-br': 'Devolver observações delimitadas e auditadas para o próximo turno' },
+          rows: [
+            { lane: { en: 'Tool observation', 'pt-br': 'Observação da ferramenta' }, role: 'output', value: { en: 'result: {"po_id":"PO-1002","total_usd":500.0,"status":"open"}', 'pt-br': 'resultado: {"po_id":"PO-1002","total_usd":500.0,"status":"open"}' }, pigment: 'success', changed: true },
+            { lane: { en: 'Audit trail', 'pt-br': 'Trilha de auditoria' }, role: 'state', value: { en: 'Logged with UTC timestamp, Principal, tool name, and result hash', 'pt-br': 'Registrado com carimbo UTC, Principal, ferramenta e hash do resultado' }, pigment: 'muted' },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

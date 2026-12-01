@@ -20,7 +20,32 @@ import type { Locale } from '~/lib/i18n'
 /** A string that must exist in both locales. Missing one fails typecheck. */
 export type Localised = Readonly<Record<Locale, string>>
 
-export type FigureKind = 'flow' | 'stack' | 'grid' | 'plot'
+export type FigureKind = 'flow' | 'stack' | 'grid' | 'plot' | 'trace'
+
+/** Semantic lane role inside an execution trace frame. */
+export type TraceRole = 'input' | 'process' | 'state' | 'tool' | 'output' | 'verdict'
+
+/** One lane inside a `trace` execution artifact frame. */
+export interface TraceRow {
+  readonly lane: Localised
+  readonly role?: TraceRole
+  /** Concrete runtime value: tokens, logits, JSON payload, state delta, or verdict. */
+  readonly value: Localised
+  /** Optional concise annotation explaining why this value matters in this frame. */
+  readonly note?: Localised
+  readonly pigment?: FigurePigment
+  /** Spotlights the lane that mutated in this frame (Mayer Signalling). */
+  readonly changed?: boolean
+  /** Optional 0–100 proportion rendered as a tabular meter bar. */
+  readonly meter?: number
+}
+
+export interface TraceFigure {
+  readonly kind: 'trace'
+  /** Context-independent functional intent of this frame (Margulieux subgoal label). */
+  readonly subgoal?: Localised
+  readonly rows: readonly TraceRow[]
+}
 
 /** One stage in a `flow`, or one layer in a `stack`. */
 export interface FigureStep {
@@ -93,7 +118,7 @@ export interface FigureAxis {
   readonly unit?: string
 }
 
-export type FigureBody = FlowFigure | StackFigure | GridFigure | PlotFigure
+export type FigureBody = FlowFigure | StackFigure | GridFigure | PlotFigure | TraceFigure
 
 /**
  * A stepped figure server-renders every step and switches between them with

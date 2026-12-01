@@ -719,4 +719,80 @@ export const TRACK_6_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 6.9 execution trace: shows why thinking mode runs hotter (T=1.0 vs T=0.7)
+   * on the exact 4.0 vs 3.0 logit pair worked in the lesson, and what happens
+   * when a request hits a fixed 4,096-token budget or preserves old traces.
+   */
+  'exec-test-time-reasoning': {
+    lesson: '6.9-reasoning-models-test-time-compute-and-long-cot',
+    title: { en: 'Live trace: test-time compute inside a thinking request', 'pt-br': 'Execução ao vivo: computação em tempo de teste no modo thinking' },
+    caption: {
+      en: 'Follow the exact numbers from this lesson: Qwen3.8-27B’s two presets on logits 4.0 vs 3.0, the 4,096-token truncation budget, and the 23,654-token history inflation from preserve_thinking.',
+      'pt-br': 'Acompanhe os números exatos desta aula: os dois presets do Qwen3.8-27B sobre logits 4,0 vs 3,0, o limite de 4.096 tokens e a inflação de 23.654 tokens com preserve_thinking.',
+    },
+    steps: [
+      {
+        label: { en: 'Preset & flags', 'pt-br': 'Preset e flags' },
+        caption: {
+          en: 'Thinking mode is on by default in Qwen3.8-27B’s chat template and pairs with T = 1.0, top_p = 0.95, top_k = 20.',
+          'pt-br': 'O modo thinking vem ligado por padrão no chat template do Qwen3.8-27B e usa T = 1,0, top_p = 0,95 e top_k = 20.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Configure reasoning budget before generation starts', 'pt-br': 'Configurar o orçamento de raciocínio antes de iniciar a geração' },
+          rows: [
+            { lane: { en: 'Template flags', 'pt-br': 'Flags do template' }, role: 'input', value: { en: 'flags: enable_thinking=true · reasoning_effort=low|xhigh', 'pt-br': 'opções: enable_thinking=true · reasoning_effort=low|xhigh' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Sampling preset', 'pt-br': 'Preset de sampling' }, role: 'state', value: { en: 'T = 1.0 · top_p = 0.95 · top_k = 20 (vs instruct T = 0.7)', 'pt-br': 'T = 1,0 · top_p = 0,95 · top_k = 20 (vs instruct T = 0,7)' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Branch probability', 'pt-br': 'Chance do ramo' },
+        caption: {
+          en: 'On two branches with logits 4.0 and 3.0, cooling to T = 0.7 gives the second branch ~19% while T = 1.0 lifts it to ~27% (+39% relative).',
+          'pt-br': 'Em dois ramos com logits 4,0 e 3,0, esfriar para T = 0,7 dá ~19% ao segundo ramo, enquanto T = 1,0 eleva para ~27% (+39% relativo).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Keep alternative reasoning branches reachable inside top-20', 'pt-br': 'Manter ramos alternativos alcançáveis dentro do top-20' },
+          rows: [
+            { lane: { en: 'At T = 0.7 (instruct)', 'pt-br': 'Em T = 0,7 (instruct)' }, role: 'state', value: { en: 'branch B gets ~19% (odds ratio e^1.43 ≈ 4.17)', 'pt-br': 'ramo B recebe ~19% (razão e^1,43 ≈ 4,17)' }, pigment: 'muted', meter: 19 },
+            { lane: { en: 'At T = 1.0 (thinking)', 'pt-br': 'Em T = 1,0 (thinking)' }, role: 'process', value: { en: 'branch B rises to ~27% (odds ratio e^1.0 ≈ 2.72)', 'pt-br': 'ramo B sobe para ~27% (razão e^1,0 ≈ 2,72)' }, note: { en: 'Greedy T = 0 makes best-of-8 return 8 byte-identical copies.', 'pt-br': 'T = 0 guloso faz best-of-8 devolver 8 cópias idênticas.' }, pigment: 'accent', changed: true, meter: 27 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Budget ceiling', 'pt-br': 'Teto de tokens' },
+        caption: {
+          en: 'A longer trace is a serving cost, not guaranteed accuracy: under a 4,096-token cap, xhigh can truncate before writing the final answer.',
+          'pt-br': 'Um traço mais longo é custo de serving, não garantia de acerto: sob um teto de 4.096 tokens, xhigh pode truncar antes de escrever a resposta final.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Bound trace length so reasoning finishes before the output cap', 'pt-br': 'Limitar o tamanho do traço para concluir antes do teto de saída' },
+          rows: [
+            { lane: { en: 'Output budget', 'pt-br': 'Orçamento de saída' }, role: 'state', value: { en: '4,096 output tokens (shared by trace + final answer)', 'pt-br': '4.096 tokens de saída (divididos entre traço + resposta final)' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Failure mode', 'pt-br': 'Modo de falha' }, role: 'verdict', value: { en: 'Unbounded trace consumes 100% of page → truncated answer', 'pt-br': 'Traço sem limite consome 100% da página → resposta truncada' }, pigment: 'danger', changed: true, meter: 100 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Next-turn hygiene', 'pt-br': 'Higiene multi-turno' },
+        caption: {
+          en: 'Dropping prior thinking blocks keeps follow-up prompts lean (55 tokens vs 23,654 tokens when ~50,000 characters of old reasoning stayed attached).',
+          'pt-br': 'Descartar blocos antigos de thinking mantém turnos seguintes enxutos (55 tokens contra 23.654 tokens quando ~50.000 caracteres de raciocínio antigo permaneceram anexados).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Strip prior reasoning traces from follow-up turns unless required', 'pt-br': 'Remover traços antigos nos turnos seguintes quando não forem necessários' },
+          rows: [
+            { lane: { en: 'preserve_thinking=true', 'pt-br': 'preserve_thinking=true' }, role: 'state', value: { en: '23,654 prompt tokens on the follow-up turn', 'pt-br': '23.654 tokens de prompt no turno seguinte' }, pigment: 'danger', meter: 100 },
+            { lane: { en: 'preserve_thinking=false', 'pt-br': 'preserve_thinking=false' }, role: 'output', value: { en: '55 prompt tokens on the same follow-up turn (0.23% of 23,654)', 'pt-br': '55 tokens de prompt no mesmo turno seguinte (0,23% de 23.654)' }, pigment: 'success', changed: true, meter: (55 / 23_654) * 100 },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

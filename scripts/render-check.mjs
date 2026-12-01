@@ -441,6 +441,7 @@ const MOTION_ROUTES = {
   stack: '/pt-br/lessons/7-inference-and-efficiency/7.2-the-kv-cache/',
   grid: '/lessons/4-transformer/4.4-causal-masking/',
   plot: '/lessons/0-orientation-and-foundations/0.3-probability-you-need/',
+  trace: '/lessons/0-orientation-and-foundations/0.1-what-is-a-language-model/',
   singleGrid: '/lessons/27-retrieval-and-hybrid-search/27.5-bm25-hybrid-search-and-rrf/',
 }
 const MOTION_DEFECTS = {
@@ -448,11 +449,12 @@ const MOTION_DEFECTS = {
   stack: '.fig-stack__bar { animation-duration: 3s !important; }',
   grid: '.fig-grid tbody tr { opacity: 0.5 !important; }',
   plot: '.fig-plot__svg { animation: none !important; }',
+  trace: '.fig-trace__row[data-changed] { animation: none !important; }',
   singleGrid: '.fig-grid tbody tr { animation-timeline: view() !important; }',
   reduced: '@media (prefers-reduced-motion: reduce) { .fig-flow__step { animation: fig-step 1s both !important; } }',
   print: '@media print { .fig-flow__step { animation: fig-step 1s both !important; } .figure .figure__frame .figure__panel:nth-child(2) { display: none !important; } }',
 }
-const STAGE = '.fig-flow__step, .fig-grid tbody tr, .fig-stack__bar, .fig-plot__svg'
+const STAGE = '.fig-flow__step, .fig-grid tbody tr, .fig-stack__bar, .fig-plot__svg, .fig-trace__row[data-changed]'
 const MAX_STEP_MOTION_MS = 1500
 const scrollLinkedEngines = []
 
@@ -473,7 +475,7 @@ async function figureMotionFailures(browser, name, base) {
   const failures = []
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   try {
-    for (const kind of ['flow', 'stack', 'grid', 'plot']) {
+    for (const kind of ['flow', 'stack', 'grid', 'plot', 'trace']) {
       const route = MOTION_ROUTES[kind]
       await page.goto(base + route, { waitUntil: 'load' })
       if (selfTest) await injectStyle(page, MOTION_DEFECTS[kind])
@@ -490,6 +492,27 @@ async function figureMotionFailures(browser, name, base) {
       await frame.locator('.figure__step-label').nth(1).click()
       const reclicked = await frame.evaluate(readStage, STAGE)
       if (reclicked.running > 0) failures.push(`${name} ${route}: re-clicking active step in ${kind} retriggered motion`)
+      if (kind === 'trace') {
+        const nextBtn = frame.locator('.figure__panel:visible label.figure__pager-btn--next[for]')
+        await nextBtn.focus()
+        if (await nextBtn.getAttribute('role') !== 'button' || await nextBtn.getAttribute('tabindex') !== '0') {
+          failures.push(`${name} ${route}: filmstrip Next control is not keyboard-operable`)
+        } else {
+          await nextBtn.press('Enter')
+          if (!await frame.locator('.figure__radio').nth(2).isChecked()) {
+            failures.push(`${name} ${route}: filmstrip Next Enter did not advance to step 3`)
+          } else {
+            const focusedInPanel = await frame.evaluate((el) => Boolean(document.activeElement && el.querySelector('.figure__panel:nth-child(3)')?.contains(document.activeElement)))
+            if (!focusedInPanel) failures.push(`${name} ${route}: filmstrip Next Enter did not transfer focus into step 3`)
+            const prevBtn = frame.locator('.figure__panel:nth-child(3) label.figure__pager-btn:not(.figure__pager-btn--next)[for]')
+            await prevBtn.focus()
+            await prevBtn.press('Space')
+            if (!await frame.locator('.figure__radio').nth(1).isChecked()) {
+              failures.push(`${name} ${route}: filmstrip Previous Space did not return to step 2`)
+            }
+          }
+        }
+      }
     }
 
     const route = MOTION_ROUTES.singleGrid
@@ -778,6 +801,7 @@ try {
       `${engine} ${MOTION_ROUTES.flow}: a stepped flow did not replay on a step change`,
       `${engine} ${MOTION_ROUTES.stack}: stepped stack motion lasts`,
       `${engine} ${MOTION_ROUTES.grid}: a stepped grid ended with`,
+      `${engine} ${MOTION_ROUTES.trace}: a stepped trace did not replay on a step change`,
       ...(scrollLinkedEngines.includes(engine) ? [`${engine} ${MOTION_ROUTES.singleGrid}: a single-panel grid in view has`] : []),
       `${engine} ${MOTION_ROUTES.flow} @reduced-motion: figure animations run`,
       `${engine} ${MOTION_ROUTES.flow} @print: figure animations run`,

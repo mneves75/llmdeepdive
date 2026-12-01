@@ -339,4 +339,79 @@ export const TRACK_29_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 29.3 execution trace: walks LLM-as-a-judge calibration from raw agreement
+   * (which hides a rubber-stamp judge) through position-swap bias checks and
+   * Cohen's kappa verification on a held-out human-labeled set.
+   */
+  'exec-judge-calibration-run': {
+    lesson: '29.3-llm-as-a-judge-and-calibration',
+    title: { en: 'Live trace: calibrating an LLM judge before trusting it in CI', 'pt-br': 'Execução ao vivo: calibrando um juiz LLM antes de usá-lo no CI' },
+    caption: {
+      en: 'An uncalibrated judge can score high raw agreement simply by approving almost everything; calibration checks chance-corrected agreement (Cohen’s kappa), order swaps, and a held-out test set.',
+      'pt-br': 'Um juiz sem calibração pode exibir alta concordância bruta apenas aprovando quase tudo; a calibração checa concordância corrigida pelo acaso (kappa de Cohen), troca de ordem e conjunto reservado.',
+    },
+    steps: [
+      {
+        label: { en: 'Trap: raw agreement', 'pt-br': 'Armadilha: taxa bruta' },
+        caption: {
+          en: 'On an imbalanced set where 90% of answers pass, a naive judge that says "pass" to every item scores 90% raw agreement while catching zero failures.',
+          'pt-br': 'Num conjunto desbalanceado onde 90% passam, um juiz ingênuo que responde "passou" para tudo marca 90% de concordância bruta mas captura zero falhas.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Reject raw percent agreement on imbalanced evaluation sets', 'pt-br': 'Rejeitar concordância percentual bruta em conjuntos desbalanceados' },
+          rows: [
+            { lane: { en: 'Rubber-stamp judge', 'pt-br': 'Juiz carimbador' }, role: 'input', value: { en: '90% raw agreement · 0% failure recall · Cohen’s κ = 0.00', 'pt-br': '90% concordância bruta · 0% recall de falhas · κ de Cohen = 0,00' }, pigment: 'danger', changed: true, meter: 90 },
+            { lane: { en: 'Lesson', 'pt-br': 'Diagnóstico' }, role: 'verdict', value: { en: 'No better than chance — misses every regression in CI', 'pt-br': 'Não supera o acaso — deixa passar todas as regressões no CI' }, pigment: 'danger' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Test judge biases', 'pt-br': 'Testar vieses do juiz' },
+        caption: {
+          en: 'Probe the judge for three systematic biases: position bias (swap A/B order), verbosity bias (longer ≠ better), and self-preference.',
+          'pt-br': 'Teste o juiz contra três vieses sistemáticos: viés de posição (inverter ordem A/B), viés de verbosidade (maior ≠ melhor) e autopreferência.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Measure position, verbosity, and family bias explicitly', 'pt-br': 'Medir explicitamente vieses de posição, verbosidade e mesma família' },
+          rows: [
+            { lane: { en: 'Position swap A↔B', 'pt-br': 'Troca de posição A↔B' }, role: 'process', value: { en: 'Run both orders; mark flipped verdicts as inconsistent', 'pt-br': 'Rodar ambas as ordens; marcar vereditos invertidos como inconsistentes' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Binary rubric', 'pt-br': 'Rubrica binária' }, role: 'process', value: { en: 'Replace vague 1–5 scales with explicit pass/fail criteria + evidence quote', 'pt-br': 'Trocar escalas vagas de 1–5 por critérios binários + citação de evidência' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Measure Cohen’s κ', 'pt-br': 'Medir κ de Cohen' },
+        caption: {
+          en: 'Compare judge labels against human-reviewed ground truth on a fresh held-out split that was never used to tune the judge prompt.',
+          'pt-br': 'Compare os rótulos do juiz com a revisão humana em uma fatia reservada que nunca entrou no ajuste do prompt do juiz.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Evaluate chance-corrected agreement on an unseen held-out split', 'pt-br': 'Avaliar concordância corrigida pelo acaso em fatia reservada inédita' },
+          rows: [
+            { lane: { en: 'Split hygiene', 'pt-br': 'Higiene de divisão' }, role: 'state', value: { en: 'Prompt tuned on dev split · measured only on locked held-out split', 'pt-br': 'Prompt ajustado no dev · medido apenas na fatia reservada travada' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Calibration check', 'pt-br': 'Checagem de calibração' }, role: 'verdict', value: { en: 'Report confusion matrix (TP/FP/FN/TN) + Cohen’s κ + TPR/TNR', 'pt-br': 'Reportar matriz de confusão (TP/FP/FN/TN) + κ de Cohen + TPR/TNR' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Deploy with audit', 'pt-br': 'Publicar com auditoria' },
+        caption: {
+          en: 'Promote the calibrated judge to CI with periodic human spot-checks so prompt or model updates cannot silently drift the rubric.',
+          'pt-br': 'Promova o juiz calibrado ao CI com amostragens humanas periódicas para evitar deriva silenciosa após trocas de prompt ou modelo.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Keep ongoing human spot-checks tied to every judge version', 'pt-br': 'Manter auditorias humanas periódicas ligadas a cada versão do juiz' },
+          rows: [
+            { lane: { en: 'CI gate', 'pt-br': 'Portão de CI' }, role: 'output', value: { en: 'Pinned judge model + rubric hash + versioned calibration report', 'pt-br': 'Modelo juiz fixado + hash da rubrica + relatório versionado de calibração' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

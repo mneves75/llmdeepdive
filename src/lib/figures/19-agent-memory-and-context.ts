@@ -288,4 +288,79 @@ export const TRACK_19_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 19.3 execution trace: walks context budget overflow on a 50-turn session
+   * and shows structured compaction preserving pinned instructions and key facts.
+   */
+  'exec-context-compaction': {
+    lesson: '19.3-token-budgets-and-compression',
+    title: { en: 'Live trace: compacting a 50-turn session under a hard budget', 'pt-br': 'Execução ao vivo: compactando uma sessão de 50 turnos sob teto rígido' },
+    caption: {
+      en: 'Follow how a bounded agent prevents silent overflow: keep the static system prompt and recent turns intact, roll older turns into a structured fact ledger, and verify zero lost constraints.',
+      'pt-br': 'Veja como um agente limitado evita estouro silencioso: mantém o system prompt estático e os turnos recentes intactos, consolida turnos antigos num registro estruturado e verifica que nenhuma restrição sumiu.',
+    },
+    steps: [
+      {
+        label: { en: 'Hit budget ceiling', 'pt-br': 'Bater no teto' },
+        caption: {
+          en: 'By turn 50, accumulated tool outputs and history exceed the usable window once the output reserve is accounted for.',
+          'pt-br': 'No turno 50, saídas de ferramentas e histórico ultrapassam a janela útil quando a reserva de saída é contabilizada.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Detect budget pressure before the provider truncates silently', 'pt-br': 'Detectar pressão de contexto antes que o provedor trunque silenciosamente' },
+          rows: [
+            { lane: { en: 'Fixed prefix + reserve', 'pt-br': 'Prefixo fixo + reserva' }, role: 'state', value: { en: 'System prompt + tool schemas + output reserve pinned', 'pt-br': 'System prompt + schemas de ferramentas + reserva de saída fixados' }, pigment: 'muted' },
+            { lane: { en: '50-turn history', 'pt-br': 'Histórico de 50 turnos' }, role: 'state', value: { en: 'Over budget (+728 tokens past available history space)', 'pt-br': 'Acima do orçamento (+728 tokens além do espaço livre de histórico)' }, pigment: 'danger', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Freeze prefix & tail', 'pt-br': 'Fixar prefixo e cauda' },
+        caption: {
+          en: 'Keep the static system prompt byte-identical (preserving prefix cache) and keep the latest tool-call/result pairs verbatim.',
+          'pt-br': 'Mantém o system prompt idêntico byte a byte (preservando o cache de prefixo) e preserva os pares recentes de ferramenta/resultado na íntegra.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Protect immutable prefix and active working turns from editing', 'pt-br': 'Proteger o prefixo imutável e os turnos recentes ativos contra edição' },
+          rows: [
+            { lane: { en: 'Static prefix', 'pt-br': 'Prefixo estático' }, role: 'state', value: { en: 'Untouched → keeps KV prefix cache warm', 'pt-br': 'Intocado → mantém o KV cache de prefixo aquecido' }, pigment: 'success', changed: true },
+            { lane: { en: 'Recent window', 'pt-br': 'Janela recente' }, role: 'state', value: { en: 'Last turns + intact tool-call/observation pairs kept raw', 'pt-br': 'Últimos turnos + pares completos chamada/observação mantidos brutos' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Compact older turns', 'pt-br': 'Compactar turnos antigos' },
+        caption: {
+          en: 'Turns 1–42 are summarized into a typed state note carrying IDs, amounts, approvals, and open questions — not vague prose.',
+          'pt-br': 'Os turnos 1–42 viram uma nota tipada de estado carregando IDs, valores, aprovações e pendências — não prosa vaga.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Replace verbose old turns with a structured, fact-dense state note', 'pt-br': 'Substituir turnos antigos longos por uma nota estruturada densa em fatos' },
+          rows: [
+            { lane: { en: 'Compacted summary', 'pt-br': 'Resumo compactado' }, role: 'process', value: { en: 'Pinned facts: PO IDs, verified totals, tenant rules, open blockers', 'pt-br': 'Fatos fixados: IDs de pedido, totais verificados, regras do tenant, bloqueios' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Verbose tool dumps', 'pt-br': 'Logs brutos antigos' }, role: 'state', value: { en: 'Evicted from active context (retained in external audit store)', 'pt-br': 'Removidos do contexto ativo (mantidos no histórico externo de auditoria)' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Verify retained facts', 'pt-br': 'Verificar fatos retidos' },
+        caption: {
+          en: 'Compaction is evaluated by measuring which pinned facts survive — not merely by counting saved tokens.',
+          'pt-br': 'A compactação é avaliada medindo quais fatos críticos sobreviveram — não apenas contando tokens economizados.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Confirm both budget headroom and zero critical fact loss', 'pt-br': 'Confirmar folga de orçamento e zero perda de fatos críticos' },
+          rows: [
+            { lane: { en: 'Window utilization', 'pt-br': 'Uso da janela' }, role: 'output', value: { en: 'Back inside budget with room for upcoming tool calls', 'pt-br': 'De volta ao orçamento com folga para próximas chamadas de ferramenta' }, pigment: 'success', changed: true },
+            { lane: { en: 'Fact retention audit', 'pt-br': 'Auditoria de retenção' }, role: 'verdict', value: { en: 'Evaluated on critical fact recall across the 50-turn test', 'pt-br': 'Avaliada pela retenção de fatos críticos no teste de 50 turnos' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

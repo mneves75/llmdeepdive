@@ -208,4 +208,80 @@ export const TRACK_27_FIGURES = {
       ],
     },
   },
+
+  /**
+   * 27.5 execution trace: walks the exact Doc A / Doc B / Doc C hybrid search
+   * example through parallel BM25 + dense retrieval and Reciprocal Rank Fusion
+   * (`k = 60`) using `rrfA`, `rrfB`, `rrfC` computed from `engineering-math.ts`.
+   */
+  'exec-hybrid-rrf-fusion': {
+    lesson: '27.5-bm25-hybrid-search-and-rrf',
+    title: { en: 'Live trace: hybrid retrieval + Reciprocal Rank Fusion (k = 60)', 'pt-br': 'Execução ao vivo: busca híbrida + Reciprocal Rank Fusion (k = 60)' },
+    caption: {
+      en: 'Watch why Doc B (ranked #3 dense and #2 lexical) overtakes Doc A (#1 dense, #40 lexical) when RRF fuses ranks without fragile raw-score normalization.',
+      'pt-br': 'Veja por que o Doc B (#3 denso e #2 lexical) ultrapassa o Doc A (#1 denso, #40 lexical) quando o RRF funde posições sem depender da normalização frágil de notas brutas.',
+    },
+    steps: [
+      {
+        label: { en: 'Fan-out query', 'pt-br': 'Disparar consulta' },
+        caption: {
+          en: 'One query fans out in parallel to both an exact lexical index (Okapi BM25) and a dense semantic vector index.',
+          'pt-br': 'Uma consulta é disparada em paralelo tanto no índice lexical exato (Okapi BM25) quanto no índice vetorial semântico denso.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Query lexical and semantic indexes in parallel to capture both signals', 'pt-br': 'Consultar índices lexical e semântico em paralelo para capturar ambos os sinais' },
+          rows: [
+            { lane: { en: 'Dense vector search', 'pt-br': 'Busca vetorial densa' }, role: 'process', value: { en: 'Rank #1 Doc A · #2 Doc C · #3 Doc B (cosine similarity)', 'pt-br': 'Posição #1 Doc A · #2 Doc C · #3 Doc B (similaridade cosseno)' }, pigment: 'accent', changed: true },
+            { lane: { en: 'BM25 lexical search', 'pt-br': 'Busca lexical BM25' }, role: 'process', value: { en: 'Rank #2 Doc B · #40 Doc A · Doc C unranked (exact terms)', 'pt-br': 'Posição #2 Doc B · #40 Doc A · Doc C ausente (termos exatos)' }, pigment: 'caution', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Discard raw scales', 'pt-br': 'Ignorar escalas brutas' },
+        caption: {
+          en: 'BM25 scores are unbounded while cosine scores sit in [-1, 1]; RRF drops raw magnitudes and uses only 1 / (60 + rank).',
+          'pt-br': 'Notas BM25 não têm teto enquanto cossenos ficam em [-1, 1]; o RRF descarta magnitudes brutas e usa apenas 1 / (60 + posição).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Convert incomparable raw scores into scale-free reciprocal ranks', 'pt-br': 'Converter notas brutas incomparáveis em ranks recíprocos sem escala' },
+          rows: [
+            { lane: { en: 'Doc B ranks (#3, #2)', 'pt-br': 'Doc B posições (#3, #2)' }, role: 'process', value: { en: `1/63 + 1/62 = ${rrfB.toFixed(5)}`, 'pt-br': `1/63 + 1/62 = ${rrfB.toFixed(5).replace('.', ',')}` }, pigment: 'success', changed: true, meter: 100 },
+            { lane: { en: 'Doc A ranks (#1, #40)', 'pt-br': 'Doc A posições (#1, #40)' }, role: 'process', value: { en: `1/61 + 1/100 = ${rrfA.toFixed(5)}`, 'pt-br': `1/61 + 1/100 = ${rrfA.toFixed(5).replace('.', ',')}` }, pigment: 'accent', changed: true, meter: (rrfA / rrfB) * 100 },
+            { lane: { en: 'Doc C ranks (#2, —)', 'pt-br': 'Doc C posições (#2, —)' }, role: 'process', value: { en: `1/62 + 0 = ${rrfC.toFixed(5)}`, 'pt-br': `1/62 + 0 = ${rrfC.toFixed(5).replace('.', ',')}` }, pigment: 'muted', changed: true, meter: (rrfC / rrfB) * 100 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Re-rank fused list', 'pt-br': 'Reordenar lista fundida' },
+        caption: {
+          en: 'Among the three displayed documents, cross-retriever consensus puts Doc B first, Doc A second, and Doc C third (an unshown BM25 #1 would score 0.01639 on lexical rank alone, ahead of Doc C).',
+          'pt-br': 'Entre os três documentos exibidos, o consenso entre índices coloca Doc B em 1º, Doc A em 2º e Doc C em 3º (o #1 do BM25, omitido aqui, já somaria 0,01639 só no índice lexical, à frente do Doc C).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Promote documents corroborated by both lexical and dense signals', 'pt-br': 'Promover documentos corroborados pelos sinais lexical e semântico' },
+          rows: [
+            { lane: { en: '#1 of 3 shown', 'pt-br': '#1 dos 3 exibidos' }, role: 'output', value: { en: `Doc B (${rrfB.toFixed(5)}) — corroborated by both indexes`, 'pt-br': `Doc B (${rrfB.toFixed(5).replace('.', ',')}) — confirmado por ambos os índices` }, pigment: 'success', changed: true },
+            { lane: { en: '#2 & #3 of 3 shown', 'pt-br': '#2 e #3 dos 3 exibidos' }, role: 'state', value: { en: `Doc A (${rrfA.toFixed(5)}) · Doc C (${rrfC.toFixed(5)}; unshown BM25 #1 ≥ 0.01639)`, 'pt-br': `Doc A (${rrfA.toFixed(5).replace('.', ',')}) · Doc C (${rrfC.toFixed(5).replace('.', ',')}; #1 do BM25 omitido ≥ 0,01639)` }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Know RRF’s limit', 'pt-br': 'Limite do RRF' },
+        caption: {
+          en: 'Rank-only fusion cannot distinguish a narrow gap from a huge relevance drop — pass top fused candidates to a cross-encoder reranker when precision matters.',
+          'pt-br': 'Fusão só por posição não distingue uma margem pequena de uma queda brusca de relevância — passe o topo fundido a um reranker cross-encoder quando precisão importar.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Hand fused top-k to a cross-encoder when fine relevance margins matter', 'pt-br': 'Entregar o top-k fundido a um cross-encoder quando margens finas importarem' },
+          rows: [
+            { lane: { en: 'Next stage', 'pt-br': 'Próximo estágio' }, role: 'verdict', value: { en: 'Fused top-k → cross-encoder reranker (lesson 28.3)', 'pt-br': 'Top-k fundido → reranker cross-encoder (aula 28.3)' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

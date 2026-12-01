@@ -281,4 +281,68 @@ export const TRACK_14_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 14.1 execution trace: contrasts three execution paths (fixed parser,
+   * single structured LLM call, bounded dispute agent) on the supplier inbox
+   * and shows that every path proves success against the recorded outcome.
+   */
+  'exec-agent-triage-modes': {
+    lesson: '14.1-when-a-workflow-needs-an-agent',
+    title: { en: 'Live trace: parser vs one-shot LLM vs bounded agent', 'pt-br': 'Execução ao vivo: parser vs chamada única de LLM vs agente limitado' },
+    caption: {
+      en: 'Pick the simplest execution mode that handles the input’s variability, then prove success by checking the recorded purchase record — never by trusting the model’s own reply.',
+      'pt-br': 'Escolha o modo de execução mais simples que cobre a variabilidade da entrada e comprove sucesso checando o registro gravado — nunca confiando só na resposta do modelo.',
+    },
+    steps: [
+      {
+        label: { en: 'Fixed parser', 'pt-br': 'Parser fixo' },
+        caption: {
+          en: 'Known supplier layout: deterministic code parses subject and total, raising ValueError if the layout drifts instead of guessing.',
+          'pt-br': 'Layout conhecido de fornecedor: código determinístico extrai assunto e total, lançando ValueError se o formato mudar em vez de chutar.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Handle structured, stable formats with zero model calls', 'pt-br': 'Tratar formatos fixos e estáveis sem nenhuma chamada ao modelo' },
+          rows: [
+            { lane: { en: 'Incoming e-mail', 'pt-br': 'E-mail recebido' }, role: 'input', value: { en: 'Supplier Alpha template: "10 x USD 50.00 = USD 500.00"', 'pt-br': 'Template Supplier Alpha: "10 x USD 50,00 = USD 500,00"' }, pigment: 'muted' },
+            { lane: { en: 'Execution mode', 'pt-br': 'Modo de execução' }, role: 'process', value: { en: 'parse_supplier_invoice() · 0 LLM calls · deterministic', 'pt-br': 'parse_supplier_invoice() · 0 chamadas LLM · determinístico' }, pigment: 'success', changed: true },
+            { lane: { en: 'Outcome check', 'pt-br': 'Verificação final' }, role: 'verdict', value: { en: 'Recorded total == qty × unit_price on tenant’s PO', 'pt-br': 'Total gravado == qtd × preço_unitário no pedido do tenant' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Single LLM call', 'pt-br': 'Chamada única LLM' },
+        caption: {
+          en: 'Free-text invoice: one model call extracts JSON fields, code validates the schema, and fixed control flow records the invoice.',
+          'pt-br': 'Fatura em texto livre: uma chamada ao modelo extrai os campos JSON, o código valida o schema e o fluxo fixo registra a fatura.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Use one constrained model call for prose without giving up control flow', 'pt-br': 'Usar uma chamada restrita para texto livre sem abrir mão do fluxo fixo' },
+          rows: [
+            { lane: { en: 'Incoming e-mail', 'pt-br': 'E-mail recebido' }, role: 'input', value: { en: 'Free-text supplier note with PO reference and line total', 'pt-br': 'Nota em texto livre com referência de pedido e total' }, pigment: 'muted' },
+            { lane: { en: 'Execution mode', 'pt-br': 'Modo de execução' }, role: 'process', value: { en: '1 structured extraction call → strict JSON validation in code', 'pt-br': '1 chamada de extração estruturada → validação JSON estrita em código' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Control flow', 'pt-br': 'Fluxo de controle' }, role: 'state', value: { en: 'Model picks zero tools; workflow code owns every next step', 'pt-br': 'O modelo não escolhe ferramentas; o código controla cada passo' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Bounded agent', 'pt-br': 'Agente limitado' },
+        caption: {
+          en: 'Short-delivery dispute: the next action depends on what earlier lookups find, so an agent chooses tools inside a strict transition table and step cap.',
+          'pt-br': 'Disputa por entrega incompleta: o próximo passo depende do que consultas anteriores revelarem, então o agente escolhe ferramentas dentro de tabela de transição e limite de passos.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Delegate branching tool choice only under explicit state bounds', 'pt-br': 'Delegar escolha ramificada de ferramentas só sob limites explícitos de estado' },
+          rows: [
+            { lane: { en: 'Incoming e-mail', 'pt-br': 'E-mail recebido' }, role: 'input', value: { en: 'Dispute: billed 10 units, warehouse signed for 8', 'pt-br': 'Disputa: faturou 10 unidades, estoque recebeu 8' }, pigment: 'muted' },
+            { lane: { en: 'Execution mode', 'pt-br': 'Modo de execução' }, role: 'tool', value: { en: 'lookup_po → inspect_receipt → draft_dispute (bounded step budget)', 'pt-br': 'lookup_po → inspect_receipt → draft_dispute (orçamento fixo de passos)' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Outcome check', 'pt-br': 'Verificação final' }, role: 'verdict', value: { en: 'Verified against tenant PO & receipt records, not model self-report', 'pt-br': 'Verificado nos registros de pedido e recebimento do tenant, não no relato do modelo' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

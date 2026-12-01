@@ -572,4 +572,88 @@ export const TRACK_1_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 1.2 execution trace: watch byte-level BPE turn UTF-8 text into subword ids
+   * and decode losslessly back to bytes, illustrating why Qwen can spell any string.
+   */
+  'exec-bpe-merge-run': {
+    lesson: '1.2-tokenization-i',
+    title: { en: 'Live trace: byte-level BPE encoding a word', 'pt-br': 'Execução ao vivo: BPE em nível de bytes codificando texto' },
+    caption: {
+      en: 'Illustrative byte-level BPE trace showing why no string ever hits an out-of-vocabulary error: every unknown word falls back to its 256 UTF-8 base bytes.',
+      'pt-br': 'Rastro ilustrativo de BPE em nível de bytes mostrando por que nenhuma string gera erro de vocabulário desconhecido: toda palavra rara cai nos 256 bytes UTF-8 de base.',
+    },
+    steps: [
+      {
+        label: { en: 'UTF-8 bytes', 'pt-br': 'Bytes UTF-8' },
+        caption: {
+          en: 'Any input string — ASCII, Portuguese accents, code, or emoji — starts as raw UTF-8 bytes from a fixed 256-entry alphabet.',
+          'pt-br': 'Qualquer string — ASCII, acentos em português, código ou emoji — começa como bytes UTF-8 brutos de um alfabeto fixo de 256 entradas.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Guarantee 100% coverage with a 256-byte base alphabet', 'pt-br': 'Garantir 100% de cobertura com um alfabeto base de 256 bytes' },
+          rows: [
+            { lane: { en: 'Raw string', 'pt-br': 'String bruta' }, role: 'input', value: { en: '"unbelievable" (12 UTF-8 bytes)', 'pt-br': '"unbelievable" (12 bytes UTF-8)' }, pigment: 'muted' },
+            { lane: { en: 'Byte stream', 'pt-br': 'Fluxo de bytes' }, role: 'process', value: { en: '[u][n][b][e][l][i][e][v][a][b][l][e] → 12 base units', 'pt-br': '[u][n][b][e][l][i][e][v][a][b][l][e] → 12 unidades base' }, note: { en: 'Zero unknown (<unk>) tokens are possible at this layer.', 'pt-br': 'Nenhum token desconhecido (<unk>) é possível nesta camada.' }, pigment: 'accent', changed: true, meter: 100 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Apply merges', 'pt-br': 'Aplicar fusões' },
+        caption: {
+          en: 'Learned merge rules greedily fuse the highest-priority adjacent pairs in rank order until no rule matches.',
+          'pt-br': 'Regras de fusão aprendidas juntam os pares adjacentes de maior prioridade em ordem de ranking até nenhuma regra casar.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Compress frequent byte pairs into statistical subwords', 'pt-br': 'Comprimir pares frequentes de bytes em subpalavras estatísticas' },
+          rows: [
+            { lane: { en: 'Early merges', 'pt-br': 'Fusões iniciais' }, role: 'process', value: { en: '[un] + [believ] + [able] → 12 units shrink to 3', 'pt-br': '[un] + [believ] + [able] → 12 unidades caem para 3' }, note: { en: 'Boundaries follow corpus frequency, not dictionary morphology.', 'pt-br': 'As fronteiras seguem frequência no corpus, não morfologia do dicionário.' }, pigment: 'accent', changed: true, meter: 25 },
+            { lane: { en: 'Sequence savings', 'pt-br': 'Economia na sequência' }, role: 'state', value: { en: '75% fewer positions for attention & KV cache', 'pt-br': '75% menos posições para atenção e KV cache' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Lookup ids', 'pt-br': 'Mapear ids' },
+        caption: {
+          en: 'Each surviving subword maps to one integer id inside the tokenizer vocabulary, ready for the embedding table.',
+          'pt-br': 'Cada subpalavra restante vira um id inteiro dentro do vocabulário do tokenizer, pronto para a tabela de embeddings.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Emit integer ids within the published tokenizer range', 'pt-br': 'Emitir ids inteiros dentro do intervalo publicado do tokenizer' },
+          rows: [
+            { lane: { en: 'Subword tokens', 'pt-br': 'Tokens de subpalavra' }, role: 'state', value: { en: '["un", "believ", "able"] (illustrative split)', 'pt-br': '["un", "believ", "able"] (divisão ilustrativa)' }, pigment: 'muted' },
+            {
+              lane: { en: 'Vocabulary cap', 'pt-br': 'Limite do vocabulário' },
+              role: 'process',
+              value: {
+                en: `Qwen3.8-27B maps ${both(QWEN.tokenizerMappedIds.value).en} ids (${both(QWEN.vocabSize.value).en} padded output rows)`,
+                'pt-br': `Qwen3.8-27B mapeia ${both(QWEN.tokenizerMappedIds.value)['pt-br']} ids (${both(QWEN.vocabSize.value)['pt-br']} linhas acolchoadas na saída)`,
+              },
+              pigment: 'caution',
+              changed: true,
+            },
+          ],
+        },
+      },
+      {
+        label: { en: 'Decode bytes', 'pt-br': 'Decodificar bytes' },
+        caption: {
+          en: 'Decoding concatenates each id’s byte sequence back into exact UTF-8 text — buffering incomplete multi-byte characters while streaming.',
+          'pt-br': 'A decodificação concatena a sequência de bytes de cada id de volta ao UTF-8 exato — acumulando caracteres multibyte incompletos no streaming.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Reconstruct exact original UTF-8 text without loss', 'pt-br': 'Reconstruir o texto UTF-8 original exato sem perdas' },
+          rows: [
+            { lane: { en: 'Byte concat', 'pt-br': 'Concatenação de bytes' }, role: 'process', value: { en: 'concat bytes("un") + bytes("believ") + bytes("able")', 'pt-br': 'concatenar bytes("un") + bytes("believ") + bytes("able")' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Decoded text', 'pt-br': 'Texto decodificado' }, role: 'output', value: { en: '"unbelievable" — byte-exact round trip', 'pt-br': '"unbelievable" — ida e volta exata em bytes' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>
