@@ -308,7 +308,7 @@ async function mechanicsAndStripFailures(browser, name, base) {
     for (const route of ['/', '/pt-br/']) {
       await page.goto(base + route, { waitUntil: 'load' })
       if (selfTest && route === '/') {
-        await injectStyle(page, '.mechanics__panel { display: grid !important; }')
+        await injectStyle(page, '.mechanics__panel { visibility: visible !important; opacity: 1 !important; }')
       }
       await reflow(page)
       const ids = ['mechanics-decode', 'mechanics-reuse', 'mechanics-cluster']
@@ -319,7 +319,10 @@ async function mechanicsAndStripFailures(browser, name, base) {
         }
         const state = await page.evaluate(() => {
           const panels = [...document.querySelectorAll('.mechanics__panel')]
-          return panels.map((panel) => getComputedStyle(panel).display !== 'none' && panel.getClientRects().length > 0)
+          return panels.map((panel) => {
+            const style = getComputedStyle(panel)
+            return style.display !== 'none' && style.visibility !== 'hidden' && panel.getClientRects().length > 0
+          })
         })
         const expected = ids.map((_, idx) => idx === expectedIdx)
         if (JSON.stringify(state) !== JSON.stringify(expected)) {
@@ -449,7 +452,7 @@ const MOTION_DEFECTS = {
   stack: '.fig-stack__bar { animation-duration: 3s !important; }',
   grid: '.fig-grid tbody tr { opacity: 0.5 !important; }',
   plot: '.fig-plot__svg { animation: none !important; }',
-  trace: '.fig-trace__row[data-changed] { animation: none !important; }',
+  trace: '.fig-trace__row[data-changed] { animation: none !important; } .figure__frame[data-kind="trace"]:has(.figure__radio:nth-of-type(2):checked) { padding-bottom: 80px !important; }',
   singleGrid: '.fig-grid tbody tr { animation-timeline: view() !important; }',
   reduced: '@media (prefers-reduced-motion: reduce) { .fig-flow__step { animation: fig-step 1s both !important; } }',
   print: '@media print { .fig-flow__step { animation: fig-step 1s both !important; } .figure .figure__frame .figure__panel:nth-child(2) { display: none !important; } }',
@@ -459,7 +462,10 @@ const MAX_STEP_MOTION_MS = 1500
 const scrollLinkedEngines = []
 
 function readStage(frame, selector) {
-  const shown = [...frame.querySelectorAll('.figure__panel')].filter((panel) => getComputedStyle(panel).display !== 'none')
+  const shown = [...frame.querySelectorAll('.figure__panel')].filter((panel) => {
+    const style = getComputedStyle(panel)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
   const stage = shown.flatMap((panel) => [...panel.querySelectorAll(selector)])
   const animations = stage.flatMap((element) => element.getAnimations())
   return {
@@ -481,6 +487,7 @@ async function figureMotionFailures(browser, name, base) {
       if (selfTest) await injectStyle(page, MOTION_DEFECTS[kind])
       const frame = page.locator('.figure__frame[data-stepped]').filter({ has: page.locator(`.fig-${kind}`) }).first()
       await frame.scrollIntoViewIfNeeded()
+      const height = await frame.evaluate((element) => element.getBoundingClientRect().height)
       await frame.locator('.figure__step-label').nth(1).click()
       const played = await frame.evaluate(readStage, STAGE)
       if (played.running === 0) failures.push(`${name} ${route}: a stepped ${kind} did not replay on a step change`)
@@ -488,6 +495,8 @@ async function figureMotionFailures(browser, name, base) {
       await page.waitForTimeout(Math.min(played.longest, 3000) + 250)
       const settled = await frame.evaluate(readStage, STAGE)
       if (settled.faded) failures.push(`${name} ${route}: a stepped ${kind} ended with ${settled.faded} element(s) not fully opaque`)
+      const steppedHeight = await frame.evaluate((element) => element.getBoundingClientRect().height)
+      if (Math.abs(steppedHeight - height) > 0.5) failures.push(`${name} ${route}: a stepped ${kind} changed height by ${(steppedHeight - height).toFixed(1)}px`)
       // Clicking the already-selected step must not retrigger motion.
       await frame.locator('.figure__step-label').nth(1).click()
       const reclicked = await frame.evaluate(readStage, STAGE)
@@ -552,7 +561,10 @@ async function figureMotionFailures(browser, name, base) {
     await settle(print)
     const count = await allAnimations(print)
     if (count) failures.push(`${name} ${MOTION_ROUTES.flow} @print: figure animations run (${count})`)
-    const hidden = await print.evaluate(() => [...document.querySelectorAll('.figure__panel')].filter((panel) => getComputedStyle(panel).display === 'none').length)
+    const hidden = await print.evaluate(() => [...document.querySelectorAll('.figure__panel')].filter((panel) => {
+      const style = getComputedStyle(panel)
+      return style.display === 'none' || style.visibility === 'hidden'
+    }).length)
     if (hidden) failures.push(`${name} ${MOTION_ROUTES.flow} @print: steps hidden (${hidden})`)
     await print.goto(base + MOTION_ROUTES.plot, { waitUntil: 'load' })
     await settle(print)
@@ -600,6 +612,7 @@ async function learningStudioFailures(browser, name, base) {
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
     try {
       await page.goto(`${base}${prefix}/`)
+      if (await page.locator('.course-count').isVisible()) throw new Error('course count is visible before any lesson is completed')
       const topLink = page.locator('footer a[href="#site-start"]')
       await topLink.focus()
       await topLink.press('Enter')
@@ -802,6 +815,7 @@ try {
       `${engine} ${MOTION_ROUTES.stack}: stepped stack motion lasts`,
       `${engine} ${MOTION_ROUTES.grid}: a stepped grid ended with`,
       `${engine} ${MOTION_ROUTES.trace}: a stepped trace did not replay on a step change`,
+      `${engine} ${MOTION_ROUTES.trace}: a stepped trace changed height`,
       ...(scrollLinkedEngines.includes(engine) ? [`${engine} ${MOTION_ROUTES.singleGrid}: a single-panel grid in view has`] : []),
       `${engine} ${MOTION_ROUTES.flow} @reduced-motion: figure animations run`,
       `${engine} ${MOTION_ROUTES.flow} @print: figure animations run`,
