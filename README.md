@@ -107,7 +107,7 @@ site deliberately does not use, are in `AGENTS.md` under **Search metadata**.
 ## Current scale
 
 478 lessons live (239 English, 239 Portuguese) across 35 tracks in three parts,
-with 251 zero-JS animated figures (238 of 239 lessons) and full parity enforced
+with 271 zero-JS animated figures (238 of 239 lessons) and full parity enforced
 by the build. Part one, tracks 0–13, is how a model
 works. Tracks 0–7 carry the model from first principles
 to efficient inference; track 8 covers the serving stacks that run it (PyTorch,

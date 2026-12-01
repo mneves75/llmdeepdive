@@ -739,7 +739,7 @@ that keep the lessons true:
 ## External systems reference
 
 The published corpus is tracks 0–34 (239 lessons per locale across three parts,
-with 251 zero-JS animated figures styled from `src/styles/figure.css`); documentation
+with 271 zero-JS animated figures styled from `src/styles/figure.css`); documentation
 must describe that shipped scope exactly. Part 3 (tracks 26–34, AI engineering
 in production) keeps its derived math for tracks 26–33 in `src/lib/engineering-math.ts`, pinned
 against both locales and the two Part 3 labs (`rag-eval`, `ai-system-budget`) by

@@ -14,7 +14,7 @@ understand large language models from first principles and to build
 software that acts on a model's output safely. The course must work for
 a first-year university student in any field (no programming assumed,
 school maths only), with zero-JS animated figures wherever a passage teaches
-a process or structure (238 of 239 lessons, 251 figures total, every lesson
+a process or structure (238 of 239 lessons, 271 figures total, every lesson
 triaged in its track ledger), while continuing far enough for technical practitioners who
 want mathematical, implementation, training, inference, and frontier-systems
 depth. Learners study asynchronously on their own devices and need clear

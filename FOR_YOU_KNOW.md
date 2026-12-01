@@ -10,7 +10,7 @@ plus track indexes, roadmap, explorer, and about pages — plus 2 localized 404s
 Those pages are deliberately identical for every visitor: no account data or
 learner prose is baked into HTML. `src/pages/` chooses a route, `src/layouts/`
 supplies the shared frame, and `src/components/` supplies the interactive pieces
-(including 251 zero-JS animated bilingual figures styled from
+(including 271 zero-JS animated bilingual figures styled from
 `src/styles/figure.css`).
 
 The learning instrument runs inside the browser. Search downloads Pagefind only

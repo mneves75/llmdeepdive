@@ -3,6 +3,21 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.24.0] — 2026-12-01
+
+### Added
+
+- Twenty bilingual worked traces show the intermediate states of model, agent, and production AI workflows. The lesson index links directly to figures and labs.
+
+### Changed
+
+- A course-specific Mona Sans subset lowers the initial font transfer. The audit records estimated Brotli sizes and measured HTTP transfer separately.
+- Progress, figure steps, calculator feedback, and explorer controls reserve stable space during loading and interaction. Catalog thumbnails align to the start of each row as its text arrives.
+
+### Security
+
+- Pinned the development-only WebSocket dependency under Miniflare to the patched version.
+
 ## [0.23.0] — 2026-11-30
 
 Two-Mac TP2 over RDMA & GPU+ANE hybrid curriculum release (`Anemll/anemll-forge` @ `1f600566`), three new zero-JS figures, cross-site updates, adversarial review fixes, and full four-layer security audit remediation.
