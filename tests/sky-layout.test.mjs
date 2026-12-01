@@ -213,7 +213,7 @@ test('a name entrance never moves or exposes its link', () => {
   // past the plate on a 320px phone, and at 720px a still-transparent pt-BR
   // name lay over its neighbour and took the tap (track 6 for track 4). The
   // entrance now only fades, and a name that is not yet shown takes no taps.
-  const css = readFileSync('src/components/SkyChart.astro', 'utf8')
+  const css = readFileSync('src/styles/sky-chart.css', 'utf8')
   const names = [...css.matchAll(/\.sky__names li(\[[^\]]*\])? \{ animation: ([\w-]+)/gu)].map((match) => match[2])
   assert.ok(names.length > 0, 'names declare an entrance')
   for (const name of new Set(names)) {
@@ -235,8 +235,8 @@ test('part names are not drawn on a chart too narrow for their corner', () => {
   // The corner block's height budget holds only above 45.5rem; below it, and
   // on a phone where track names are 84-112 by 90 sky units, a part name
   // would land on them. The tracks index heads each part with the same title.
-  const css = readFileSync('src/components/SkyChart.astro', 'utf8')
-  const narrow = css.match(/@container \(max-width: 45\.5rem\) \{([\s\S]*?)\n  \}/u)?.[1] ?? ''
+  const css = readFileSync('src/styles/sky-chart.css', 'utf8')
+  const narrow = css.match(/@container \(max-width: 45\.5rem\) \{([\s\S]*?)\n\}/u)?.[1] ?? ''
   assert.match(narrow, /\.sky__parts \{[^}]*display: none/u)
   assert.match(css, /\.sky__parts a \{[^}]*max-width: 11\.5cqi/u, 'the corner block is capped at PART_BOX.w')
 })

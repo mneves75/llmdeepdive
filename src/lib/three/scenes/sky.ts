@@ -192,10 +192,7 @@ interface Chart {
 function readChart(svg: SVGSVGElement): Chart {
   const box = svg.viewBox.baseVal
   const frame = { width: box?.width || 1000, height: box?.height || 560 }
-  const grid = [...svg.querySelectorAll('.sky__grid line')].map((line): Polyline => [
-    [attr(line, 'x1'), attr(line, 'y1')],
-    [attr(line, 'x2'), attr(line, 'y2')],
-  ])
+  const grid = [...svg.querySelectorAll('.sky__grid path')].flatMap((path) => parsePath(path.getAttribute('d') ?? ''))
   const neatline: Polyline[] = [[[0, 0], [frame.width, 0], [frame.width, frame.height], [0, frame.height], [0, 0]]]
   for (const tick of svg.querySelectorAll('.sky__neatline path')) neatline.push(...parsePath(tick.getAttribute('d') ?? ''))
   const bridges = [...svg.querySelectorAll('.sky__bridges path')].flatMap((path) => parsePath(path.getAttribute('d') ?? ''))

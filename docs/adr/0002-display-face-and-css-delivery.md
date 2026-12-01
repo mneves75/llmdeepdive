@@ -1,6 +1,6 @@
 # ADR 0002 — A self-hosted display face, linked CSS and JS, class scoping
 
-- **Status:** Accepted
+- **Status:** Accepted (updated 2026-12-01 for 0.24 instanced font subset)
 - **Date:** 2026-10-03
 - **Supersedes:** the "zero-network-font" rule in DESIGN.md and MEMORY.md (0.1–0.8)
 
@@ -26,14 +26,18 @@ Two budgets constrained the redesign:
 
 ## Decision
 
-1. **Display face: Mona Sans, variable (weight 200–900, width 75–125%),
-   self-hosted** from `@fontsource-variable/mona-sans`, latin + latin-ext +
-   vietnamese subsets split by `unicode-range` (an English or Portuguese page
-   fetches the Latin file alone: 98,124 bytes, immutable). The Latin file is
-   preloaded with `crossorigin`. Body text and data keep **system stacks**: long
-   reading stays zero-network, and only headings and interface labels wait on
-   the face (`font-display: swap`). Same origin, so `font-src 'self'` already
-   covers it and nothing reaches a third party.
+1. **Display face: Mona Sans, instanced weight-variable subset (`wght` 400–860),
+   self-hosted** in `src/assets/fonts/mona-sans-course.woff2` (reproducibly built
+   from `@fontsource-variable/mona-sans` by `scripts/subset-font.mjs` covering
+   every EN + pt-BR display/UI glyph plus `kern,liga,tnum`). In 0.24 this
+   replaced the stock two-axis `wdth` file (98,124 B) with a 25,444 B file
+   (-74.1% font transfer on every route, zero `latin-ext`/`vietnamese` rules),
+   paired with a metric-matched `'Mona Sans Fallback'` (`size-adjust: 101.18%`,
+   `ascent-override: 107.73%`, `descent-override: 31.63%`) to eliminate
+   font-swap layout shift. Preloaded with `crossorigin`. Body text and data keep
+   **system stacks**: long reading stays zero-network, and only headings and
+   interface labels wait on the face (`font-display: swap`). Same origin, so
+   `font-src 'self'` already covers it and nothing reaches a third party.
 2. **Social cards use the static Mona Sans cuts** (`@fontsource/mona-sans`
    woff — satori does not read woff2), with Roboto's math subset kept for √ and
    ≈. Roboto Condensed is removed.
