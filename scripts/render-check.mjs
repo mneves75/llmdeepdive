@@ -750,6 +750,7 @@ async function learningStudioFailures(browser, name, base) {
     await experiment.locator('summary').click()
     if (!await experiment.locator('details p').isVisible()) throw new Error('explanation did not open')
     await fallback.goto(base + '/pt-br/explore/')
+    if (await fallback.locator('[data-stage-canvas]').isVisible()) throw new Error('canvas covers the static poster without JavaScript')
     const journey = fallback.locator('[data-token-journey]')
     const panels = journey.locator('[data-token-step]:visible')
     for (const stage of ['prompt', 'tokens', 'context', 'output']) {
