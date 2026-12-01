@@ -352,4 +352,80 @@ export const TRACK_21_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 21.3 execution trace: walks a bounded self-correction loop from clean
+   * snapshot through failing test, distilled feedback, patch policy check, and
+   * pass-or-escalate termination.
+   */
+  'exec-bounded-repair-loop': {
+    lesson: '21.3-repair-with-a-bounded-context',
+    title: { en: 'Live trace: one bounded self-correction attempt', 'pt-br': 'Execução ao vivo: uma tentativa limitada de autocorreção' },
+    caption: {
+      en: 'Each attempt starts from a clean snapshot, receives only the distilled failing assertion (not a raw log dump), enforces a strict patch policy, and stops cleanly when the budget expires.',
+      'pt-br': 'Cada tentativa parte de um snapshot limpo, recebe só a asserção que falhou (não um despejo bruto de logs), aplica política estrita de patch e para de forma limpa ao fim do orçamento.',
+    },
+    steps: [
+      {
+        label: { en: 'Reproduce failure', 'pt-br': 'Reproduzir falha' },
+        caption: {
+          en: 'Before editing anything, the harness runs the test suite on the clean snapshot to prove the bug fails deterministically.',
+          'pt-br': 'Antes de editar qualquer linha, o harness roda a suíte no snapshot limpo para provar que o defeito falha de forma determinística.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Establish a clean baseline and an observable failing test', 'pt-br': 'Estabelecer uma base limpa e um teste que falha de forma observável' },
+          rows: [
+            { lane: { en: 'Clean snapshot', 'pt-br': 'Snapshot limpo' }, role: 'state', value: { en: 'Attempt 1 of 3 · workspace reset to base commit', 'pt-br': 'Tentativa 1 de 3 · workspace restaurado para o commit base' }, pigment: 'muted' },
+            { lane: { en: 'Baseline test run', 'pt-br': 'Execução base' }, role: 'verdict', value: { en: 'FAIL: test_invoice_rounding expected 12.35, got 12.34', 'pt-br': 'FALHA: test_invoice_rounding esperava 12,35, recebeu 12,34' }, pigment: 'danger', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Bound the context', 'pt-br': 'Limitar o contexto' },
+        caption: {
+          en: 'Only the target file slice and the distilled failure diff enter the model’s context — keeping noise out and tokens bounded.',
+          'pt-br': 'Apenas o trecho do arquivo alvo e o diff destilado da falha entram no contexto do modelo — eliminando ruído e limitando tokens.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Feed concise, diagnostic error evidence instead of full logs', 'pt-br': 'Fornecer evidência concisa de erro em vez de logs inteiros' },
+          rows: [
+            { lane: { en: 'Repair brief', 'pt-br': 'Contexto de reparo' }, role: 'input', value: { en: 'Target function + failing assertion + allowed file list', 'pt-br': 'Função alvo + asserção que falhou + lista de arquivos permitidos' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Excluded noise', 'pt-br': 'Ruído excluído' }, role: 'state', value: { en: 'Unrelated passing logs and prior failed diffs dropped', 'pt-br': 'Logs de testes aprovados e diffs falhos anteriores descartados' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Check patch policy', 'pt-br': 'Checar política de patch' },
+        caption: {
+          en: 'Before running tests, the controller verifies the proposed diff touches only source files — never weakening or deleting the test.',
+          'pt-br': 'Antes de rodar os testes, o controlador verifica se o diff altera apenas arquivos de código — nunca enfraquecendo ou apagando o teste.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Block out-of-bounds edits and test tampering mechanically', 'pt-br': 'Bloquear mecanicamente edições fora do escopo ou manipulação de testes' },
+          rows: [
+            { lane: { en: 'Diff path check', 'pt-br': 'Checagem de caminhos' }, role: 'tool', value: { en: '1 source file edited · 0 test files modified · under line cap', 'pt-br': '1 arquivo de código editado · 0 testes alterados · dentro do limite de linhas' }, pigment: 'success', changed: true },
+            { lane: { en: 'Forbidden edit guard', 'pt-br': 'Guarda contra trapaça' }, role: 'verdict', value: { en: 'Rejects any patch touching tests/ or config/', 'pt-br': 'Rejeita qualquer patch que toque em tests/ ou config/' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Verify or escalate', 'pt-br': 'Verificar ou escalar' },
+        caption: {
+          en: 'The same unmodified test suite runs again: pass closes the loop; hitting the attempt budget without a pass escalates to a human.',
+          'pt-br': 'A mesma suíte intacta roda novamente: passar encerra o ciclo; esgotar o limite de tentativas sem passar escala para uma pessoa.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Prove fail-before / pass-after on the identical verifier', 'pt-br': 'Provar falha-antes / aprovação-depois no mesmo verificador' },
+          rows: [
+            { lane: { en: 'Post-patch run', 'pt-br': 'Execução pós-patch' }, role: 'output', value: { en: 'PASS on same test suite (failed before, passed after)', 'pt-br': 'APROVADO na mesma suíte (falhou antes, passou depois)' }, pigment: 'success', changed: true },
+            { lane: { en: 'Stop guarantee', 'pt-br': 'Garantia de parada' }, role: 'verdict', value: { en: 'Loop halts on pass or at max attempts — zero infinite retries', 'pt-br': 'O loop para ao passar ou no máximo de tentativas — zero retentativas infinitas' }, pigment: 'caution' },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

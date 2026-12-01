@@ -370,4 +370,80 @@ export const TRACK_22_FIGURES = {
       ],
     },
   },
+
+  /**
+   * 22.2 execution trace: walks a controller-mediated typed handoff between
+   * specialist agents — showing why sender identity and evidence checks live
+   * outside free-text summaries.
+   */
+  'exec-typed-agent-handoff': {
+    lesson: '22.2-typed-handoffs',
+    title: { en: 'Live trace: one controller-verified typed handoff', 'pt-br': 'Execução ao vivo: uma passagem tipada verificada pelo controlador' },
+    caption: {
+      en: 'Specialist agents exchange bounded, schema-checked records — never raw transcripts — while the controller stamps sender identity and verifies cited evidence before routing.',
+      'pt-br': 'Agentes especialistas trocam registros tipados e delimitados — nunca transcrições brutas — enquanto o controlador carimba a identidade do remetente e verifica as evidências citadas antes de rotear.',
+    },
+    steps: [
+      {
+        label: { en: 'Emit typed record', 'pt-br': 'Emitir registro tipado' },
+        caption: {
+          en: 'Agent A finishes its slice and returns one discriminated union result (status + typed payload + evidence references), not a long chat transcript.',
+          'pt-br': 'O Agente A conclui sua fatia e devolve um único resultado tipado (status + payload + referências de evidência), não uma transcrição longa.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Compress specialist output into a strict status-keyed contract', 'pt-br': 'Comprimir a saída do especialista num contrato estrito guiado por status' },
+          rows: [
+            { lane: { en: 'Agent A output', 'pt-br': 'Saída do Agente A' }, role: 'input', value: { en: 'record: {status:"ready", po_id:"PO-1002", evidence:["rec_88"]}', 'pt-br': 'registro: {status:"ready", po_id:"PO-1002", evidence:["rec_88"]}' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Context isolated', 'pt-br': 'Contexto isolado' }, role: 'state', value: { en: 'Raw scratchpad stays private to Agent A', 'pt-br': 'Rascunho bruto permanece privado ao Agente A' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Stamp provenance', 'pt-br': 'Carimbar proveniência' },
+        caption: {
+          en: 'The controller — never the model — attaches from_agent, trace_id, and Principal so no agent can spoof another role.',
+          'pt-br': 'O controlador — nunca o modelo — anexa from_agent, trace_id e Principal para que nenhum agente finja ser outro papel.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Bind sender identity in trusted runtime metadata', 'pt-br': 'Vincular a identidade do remetente em metadados confiáveis do runtime' },
+          rows: [
+            { lane: { en: 'Envelope metadata', 'pt-br': 'Metadados do envelope' }, role: 'tool', value: { en: 'from="researcher" · tenant="acme" (controller-stamped)', 'pt-br': 'from="researcher" · tenant="acme" (carimbado pelo controlador)' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Spoof protection', 'pt-br': 'Proteção contra fraude' }, role: 'state', value: { en: 'Any self-declared sender field inside model JSON fails validation (HandoffRejected)', 'pt-br': 'Qualquer campo sender declarado no JSON do modelo falha na validação (HandoffRejected)' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Check evidence', 'pt-br': 'Checar evidências' },
+        caption: {
+          en: 'Schema validity does not prove truth: the gate checks that every cited evidence ID exists in the run’s recorded tool store.',
+          'pt-br': 'Validade de schema não prova verdade: o portão verifica se cada ID de evidência citado existe nos registros reais da execução.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Verify cited evidence IDs before handing off downstream', 'pt-br': 'Verificar IDs de evidência citados antes de repassar adiante' },
+          rows: [
+            { lane: { en: 'Evidence lookup', 'pt-br': 'Consulta de evidência' }, role: 'process', value: { en: 'rec_88 found in tenant="acme" tool log → verified', 'pt-br': 'rec_88 encontrado no log de ferramentas de tenant="acme" → verificado' }, pigment: 'success', changed: true },
+            { lane: { en: 'Free-text warning', 'pt-br': 'Alerta de texto livre' }, role: 'verdict', value: { en: 'String fields remain untrusted data for Agent B', 'pt-br': 'Campos de texto continuam sendo dados não confiáveis para o Agente B' }, pigment: 'caution', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Route to Agent B', 'pt-br': 'Rotear para Agente B' },
+        caption: {
+          en: 'Agent B wakes with a minimal, verified brief rather than inheriting Agent A’s accumulated noise and prompt-injection surface.',
+          'pt-br': 'O Agente B acorda com um brief mínimo e verificado, sem herdar o ruído acumulado nem a superfície de injeção do Agente A.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Deliver minimal verified inputs to the next specialist', 'pt-br': 'Entregar entradas mínimas e verificadas ao próximo especialista' },
+          rows: [
+            { lane: { en: 'Agent B input', 'pt-br': 'Entrada do Agente B' }, role: 'output', value: { en: 'Verified handoff record + bounded task instruction', 'pt-br': 'Registro de passagem verificado + instrução de tarefa delimitada' }, pigment: 'success', changed: true },
+            { lane: { en: 'Failure containment', 'pt-br': 'Contenção de falhas' }, role: 'state', value: { en: 'Bad status routes to retry/escalation without corrupting state', 'pt-br': 'Status inválido roteia para retry/escalonamento sem corromper o estado' }, pigment: 'muted' },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

@@ -271,4 +271,156 @@ export const TRACK_26_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 26.1 execution trace: walks the exact worked 3-turn token growth
+   * (500 → 800 → 1,100 input tokens) and prefix-cache reuse on an immutable
+   * system prompt.
+   */
+  'exec-stateless-http-replay': {
+    lesson: '26.1-stateless-apis-and-conversation-state',
+    title: { en: 'Live trace: stateless HTTP replay across three chat turns', 'pt-br': 'Execução ao vivo: replay HTTP stateless ao longo de três turnos' },
+    caption: {
+      en: 'Follow this lesson’s exact worked budget (400-token system prompt, 100-token user messages, 200-token replies): bounding history controls quadratic raw token growth, while keeping the prefix stable controls provider prefix-cache reuse.',
+      'pt-br': 'Acompanhe o orçamento exato desta aula (system prompt de 400 tokens, mensagens de 100 tokens, respostas de 200 tokens): limitar o histórico contém o crescimento quadrático de tokens brutos, enquanto manter o prefixo estável preserva o cache de prefixo.',
+    },
+    steps: [
+      {
+        label: { en: 'Turn 1 (500 tok)', 'pt-br': 'Turno 1 (500 tok)' },
+        caption: {
+          en: 'Your backend sends the 400-token static system prompt plus the 100-token first user message (500 input tokens total).',
+          'pt-br': 'Seu backend envia o system prompt estático de 400 tokens mais a primeira mensagem de 100 tokens (500 tokens de entrada no total).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Send a self-contained message list over stateless HTTPS', 'pt-br': 'Enviar uma lista autocontida de mensagens por HTTPS stateless' },
+          rows: [
+            { lane: { en: 'POST payload', 'pt-br': 'Payload do POST' }, role: 'input', value: { en: '[system: 400] + [user_1: 100] = 500 input tokens', 'pt-br': '[system: 400] + [user_1: 100] = 500 tokens de entrada' }, pigment: 'accent', changed: true, meter: 45 },
+            { lane: { en: 'Server memory', 'pt-br': 'Memória no servidor' }, role: 'state', value: { en: '0 session state stored on the inference node', 'pt-br': '0 estado de sessão guardado no nó de inferência' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Turn 2 (800 tok)', 'pt-br': 'Turno 2 (800 tok)' },
+        caption: {
+          en: 'Because HTTP is stateless, your backend replays turn 1 (+200 assistant + 100 user = +300 tokens), sending 800 input tokens.',
+          'pt-br': 'Como o HTTP é stateless, o backend reenvia o turno 1 (+200 assistente + 100 usuário = +300 tokens), mandando 800 tokens de entrada.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Replay prior transcript on every turn from client-owned state', 'pt-br': 'Reenviar o histórico anterior a cada turno a partir do estado no cliente' },
+          rows: [
+            { lane: { en: 'Replayed prefix', 'pt-br': 'Prefixo reenviado' }, role: 'state', value: { en: '500 prior tokens + assistant_1 (200) + user_2 (100) = 800', 'pt-br': '500 tokens anteriores + assistant_1 (200) + user_2 (100) = 800' }, pigment: 'caution', changed: true, meter: 73 },
+            { lane: { en: 'Load balancer', 'pt-br': 'Balanceador de carga' }, role: 'process', value: { en: 'Can route turn 2 to any healthy GPU cluster without migration', 'pt-br': 'Pode rotear o turno 2 para qualquer cluster de GPU saudável sem migração' }, pigment: 'accent' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Turn 3 (1,100 tok)', 'pt-br': 'Turno 3 (1.100 tok)' },
+        caption: {
+          en: 'Turn 3 sends 1,100 input tokens; cumulative input cost grows as the sum of turns (quadratic in conversation length).',
+          'pt-br': 'O turno 3 envia 1.100 tokens de entrada; o custo acumulado cresce como a soma dos turnos (quadrático no comprimento da conversa).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Recognize quadratic cumulative token growth in long chats', 'pt-br': 'Reconhecer o crescimento quadrático acumulado em conversas longas' },
+          rows: [
+            { lane: { en: 'Turn 3 input', 'pt-br': 'Entrada do turno 3' }, role: 'input', value: { en: '1,100 tokens sent (100% of 3-turn peak) · 2,400 cumulative input tokens', 'pt-br': '1.100 tokens enviados (100% do pico em 3 turnos) · 2.400 acumulados' }, pigment: 'danger', changed: true, meter: 100 },
+            { lane: { en: 'Cache trap', 'pt-br': 'Armadilha do cache' }, role: 'verdict', value: { en: 'Dropping 1 oldest message per turn shifts every byte after the static system prompt and breaks cached history', 'pt-br': 'Remover 1 mensagem antiga por turno desloca cada byte após o system prompt estático e invalida o histórico em cache' }, pigment: 'danger', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Prefix cache reuse', 'pt-br': 'Reuso de prefix cache' },
+        caption: {
+          en: 'Keeping the system prompt byte-identical makes the static prefix eligible for cache hits (once above the provider’s minimum token threshold and within cache TTL), while periodic summaries cap raw token growth.',
+          'pt-br': 'Manter o system prompt idêntico byte a byte torna o prefixo estático elegível a acertos de cache (acima do tamanho mínimo e dentro do TTL do provedor), enquanto resumos periódicos limitam o crescimento bruto de tokens.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Separate raw-token bounding from static prefix stability', 'pt-br': 'Separar limite de tokens brutos da estabilidade do prefixo estático' },
+          rows: [
+            { lane: { en: 'Immutable prefix', 'pt-br': 'Prefixo imutável' }, role: 'output', value: { en: 'Byte-identical system prompt + tool defs → cache-eligible (when ≥ min tokens & within TTL)', 'pt-br': 'System prompt + definições de ferramentas idênticos → elegível a cache (acima do mínimo e dentro do TTL)' }, pigment: 'success', changed: true },
+            { lane: { en: 'Debug replay', 'pt-br': 'Replay de depuração' }, role: 'verdict', value: { en: 'Client-owned JSON log replays turn 7 against any newer model locally', 'pt-br': 'Log JSON no cliente reexecuta o turno 7 em qualquer modelo localmente' }, pigment: 'success' },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 26.3 execution trace: shows constrained decoding compiling a JSON Schema
+   * into a finite-state mask that zeroes invalid token probabilities before sampling.
+   */
+  'exec-constrained-json-mask': {
+    lesson: '26.3-structured-outputs-and-constrained-decoding',
+    title: { en: 'Live trace: constrained decoding masking invalid JSON tokens', 'pt-br': 'Execução ao vivo: decodificação restrita mascarando tokens JSON inválidos' },
+    caption: {
+      en: 'Instead of hoping prompt instructions yield valid JSON, a finite-state machine masks every grammar-illegal token logit to −∞ at each decode step before softmax and sampling.',
+      'pt-br': 'Em vez de torcer para o prompt produzir JSON válido, uma máquina de estados finitos mascara o logit de cada token ilegal para −∞ em cada passo antes do softmax e da amostragem.',
+    },
+    steps: [
+      {
+        label: { en: 'Compile schema', 'pt-br': 'Compilar schema' },
+        caption: {
+          en: 'Before decoding starts, the JSON Schema compiles into a finite-state machine tracking which next tokens keep the prefix valid.',
+          'pt-br': 'Antes de decodificar, o JSON Schema é compilado numa máquina de estados finitos que sabe quais próximos tokens mantêm o prefixo válido.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Compile the target JSON Schema into a token-level grammar automaton', 'pt-br': 'Compilar o JSON Schema alvo em um autômato gramatical por token' },
+          rows: [
+            { lane: { en: 'JSON Schema', 'pt-br': 'JSON Schema' }, role: 'input', value: { en: 'schema: { "po_id": string, "amount": number, "approved": boolean }', 'pt-br': 'esquema: { "po_id": string, "amount": number, "approved": boolean }' }, pigment: 'accent', changed: true },
+            { lane: { en: 'FSM state', 'pt-br': 'Estado da FSM' }, role: 'state', value: { en: 'Compiled once and cached per schema hash', 'pt-br': 'Compilado uma vez e mantido em cache pelo hash do schema' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Mask illegal logits', 'pt-br': 'Mascarar logits ilegais' },
+        caption: {
+          en: 'After `"amount":`, only grammar-valid numeric continuations (optional whitespace, minus sign, digits) remain legal; prose like "about" or markdown fences get logit −∞ (probability 0).',
+          'pt-br': 'Após `"amount":`, apenas continuações numéricas válidas pela gramática (espaço opcional, sinal negativo, dígitos) permanecem válidas; prosa como "cerca" ou cercas markdown recebem logit −∞ (probabilidade 0).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Zero out every vocabulary token that violates the active grammar state', 'pt-br': 'Zerar todos os tokens do vocabulário que violam o estado gramatical ativo' },
+          rows: [
+            { lane: { en: 'Emitted prefix', 'pt-br': 'Prefixo emitido' }, role: 'state', value: { en: '{"po_id":"PO-1002","amount":', 'pt-br': '{"po_id":"PO-1002","amount":' }, pigment: 'muted' },
+            { lane: { en: 'Legal tokens', 'pt-br': 'Tokens permitidos' }, role: 'process', value: { en: 'grammar-valid numeric continuations (optional space, "500", "-1", …) kept intact', 'pt-br': 'continuações numéricas válidas (espaço opcional, "500", "-1", …) mantidas intactas' }, pigment: 'success', changed: true },
+            { lane: { en: 'Masked tokens', 'pt-br': 'Tokens mascarados' }, role: 'verdict', value: { en: '"approx", "```", string quotes → logit = −∞ (0% probability)', 'pt-br': '"cerca", "```", aspas de string → logit = −∞ (0% probabilidade)' }, pigment: 'danger', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Advance FSM', 'pt-br': 'Avançar FSM' },
+        caption: {
+          en: 'Each sampled legal token advances the automaton to the next valid structural transition until the closing brace — assuming the call finishes without refusal or max_tokens truncation.',
+          'pt-br': 'Cada token válido sorteado avança o autômato até a chave de fechamento — desde que a chamada termine sem recusa nem truncamento por max_tokens.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Step the grammar state synchronously until a completed response', 'pt-br': 'Avançar o estado gramatical em sincronia até uma resposta completa' },
+          rows: [
+            { lane: { en: 'Complete object', 'pt-br': 'Objeto completo' }, role: 'output', value: { en: 'JSON: {"po_id":"PO-1002","amount":500,"approved":false}', 'pt-br': 'objeto: {"po_id":"PO-1002","amount":500,"approved":false}' }, pigment: 'success', changed: true },
+            { lane: { en: 'Parse boundary', 'pt-br': 'Fronteira de parse' }, role: 'state', value: { en: 'Valid JSON on completed responses (still check refusal and finish_reason=length)', 'pt-br': 'JSON válido em respostas completas (ainda cheque recusa e finish_reason=length)' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Check semantics', 'pt-br': 'Checar semântica' },
+        caption: {
+          en: 'Grammar guarantees valid syntax on completed responses, never factual truth — domain checks still validate amounts and IDs against trusted records.',
+          'pt-br': 'A gramática garante sintaxe válida em respostas completas, nunca verdade factual — regras de domínio ainda validam valores e IDs contra registros confiáveis.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Pair completed constrained syntax with application-level semantic validation', 'pt-br': 'Combinar sintaxe restrita completa com validação semântica na aplicação' },
+          rows: [
+            { lane: { en: 'Syntax check', 'pt-br': 'Checagem sintática' }, role: 'state', value: { en: 'Guaranteed once refusal and max_tokens truncation are ruled out', 'pt-br': 'Garantida após descartar recusa e truncamento por max_tokens' }, pigment: 'success' },
+            { lane: { en: 'Semantic check', 'pt-br': 'Checagem semântica' }, role: 'verdict', value: { en: 'Verify PO-1002 exists and amount matches database record', 'pt-br': 'Verificar se PO-1002 existe e se o valor bate com o banco' }, pigment: 'caution', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

@@ -424,4 +424,80 @@ export const TRACK_34_FIGURES = {
       ],
     },
   },
+
+  /**
+   * 34.1 execution trace: shows one local browser-tab inference turn of
+   * `examples/qwen-local-lab/` (Qwen3-0.6B) using exact `BROWSER_LAB` facts.
+   */
+  'exec-browser-tab-local-run': {
+    lesson: '34.1-what-runs-where',
+    title: { en: 'Live trace: one Qwen3-0.6B turn inside a browser tab', 'pt-br': 'Execução ao vivo: um turno do Qwen3-0.6B dentro de uma aba do navegador' },
+    caption: {
+      en: 'Exact numbers from `examples/qwen-local-lab/` (Qwen3-0.6B, 28 layers, 2,048-token window — distinct from Qwen3.8-27B). Once weights are verified and cached, inference runs with zero network requests.',
+      'pt-br': 'Números exatos de `examples/qwen-local-lab/` (Qwen3-0.6B, 28 camadas, janela de 2.048 tokens — distinto do Qwen3.8-27B). Após verificar e guardar os pesos no cache, a inferência roda com zero requisições de rede.',
+    },
+    steps: [
+      {
+        label: { en: 'UI → Worker', 'pt-br': 'UI → Worker' },
+        caption: {
+          en: 'The single 15.66 MB HTML file boots its UI thread and hands the user prompt to an isolated Web Worker so the page never freezes.',
+          'pt-br': 'O arquivo HTML único de 15,66 MB sobe a thread de interface e entrega o prompt a um Web Worker isolado para a aba nunca travar.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Keep heavy inference off the browser UI thread', 'pt-br': 'Manter a inferência pesada fora da thread de interface do navegador' },
+          rows: [
+            { lane: { en: 'Main UI thread', 'pt-br': 'Thread de UI' }, role: 'input', value: { en: `Built single file: ${BROWSER_LAB.builtHtmlMb.value} MB · posts prompt to Worker`, 'pt-br': `Arquivo único: ${String(BROWSER_LAB.builtHtmlMb.value).replace('.', ',')} MB · envia prompt ao Worker` }, pigment: 'accent', changed: true },
+            { lane: { en: 'Privacy boundary', 'pt-br': 'Fronteira de privacidade' }, role: 'state', value: { en: 'Zero prompt bytes leave the browser tab', 'pt-br': 'Nenhum byte do prompt sai da aba do navegador' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Verify cached weights', 'pt-br': 'Verificar cache' },
+        caption: {
+          en: 'On CPU warm reload, the worker reads the 639.45 MB GGUF from Cache API, re-hashes it in full, and initializes 4 WASM threads in 1.89 s (0 HTTP requests); on GPU, the wrapper re-hashes the pinned 6.56 MB model_lib WASM and delegates shard caching to WebLLM.',
+          'pt-br': 'Na recarga quente em CPU, o worker lê o GGUF de 639,45 MB da Cache API, refaz o hash completo e inicializa 4 threads WASM em 1,89 s (0 requisições HTTP); em GPU, o wrapper refaz o hash do model_lib WASM fixado de 6,56 MB e delega o cache dos shards ao WebLLM.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Verify wrapper-owned bytes cryptographically before loading', 'pt-br': 'Verificar criptograficamente os bytes sob controle do wrapper antes de carregar' },
+          rows: [
+            { lane: { en: 'CPU Cache + SHA-256', 'pt-br': 'Cache CPU + SHA-256' }, role: 'tool', value: { en: `${BROWSER_LAB.cpuGgufMb.value} MB GGUF read + full SHA-256 + 4-thread init in ${BROWSER_LAB.appleCpuWarmReloadSec.value} s (0 HTTP calls)`, 'pt-br': `GGUF de ${String(BROWSER_LAB.cpuGgufMb.value).replace('.', ',')} MB lido + SHA-256 completo + init de 4 threads em ${String(BROWSER_LAB.appleCpuWarmReloadSec.value).replace('.', ',')} s (0 HTTP)` }, pigment: 'success', changed: true },
+            { lane: { en: 'GPU wrapper scope', 'pt-br': 'Escopo do wrapper GPU' }, role: 'state', value: { en: `Re-hashes pinned ${BROWSER_LAB.gpuModelLibMb.value} MB model_lib WASM; delegates ${BROWSER_LAB.gpuWeightsMb.value} MB shards to WebLLM`, 'pt-br': `Refaz hash do model_lib WASM fixado (${String(BROWSER_LAB.gpuModelLibMb.value).replace('.', ',')} MB); delega shards (${String(BROWSER_LAB.gpuWeightsMb.value).replace('.', ',')} MB) ao WebLLM` }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Route CPU vs GPU', 'pt-br': 'Rota CPU vs GPU' },
+        caption: {
+          en: 'Auto mode selects WebGPU when `shader-f16` is present, otherwise WASM: 1 thread without cross-origin isolation (2.8–3.4 tok/s on cloud Chromium) or up to 4 threads with isolation (44.2 tok/s on M5 Pro, vs 133.7 tok/s WebGPU warm shaders).',
+          'pt-br': 'O modo Auto escolhe WebGPU quando `shader-f16` está disponível, senão WASM: 1 thread sem isolamento cross-origin (2,8–3,4 tok/s no Chromium em nuvem) ou até 4 threads com isolamento (44,2 tok/s no M5 Pro, contra 133,7 tok/s em WebGPU com shaders aquecidos).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Select backend by feature support and cross-origin isolation', 'pt-br': 'Escolher backend conforme suporte a recursos e isolamento cross-origin' },
+          rows: [
+            { lane: { en: 'WebGPU route (M5 Pro)', 'pt-br': 'Rota WebGPU (M5 Pro)' }, role: 'process', value: { en: `${BROWSER_LAB.appleGpuDecodeTpsWarmShader.value} tok/s warm (100% ref) · TTFT ${BROWSER_LAB.appleGpuTtftWarmShaderSec.value} s`, 'pt-br': `${String(BROWSER_LAB.appleGpuDecodeTpsWarmShader.value).replace('.', ',')} tok/s quente (ref. 100%) · TTFT ${String(BROWSER_LAB.appleGpuTtftWarmShaderSec.value).replace('.', ',')} s` }, pigment: 'success', changed: true, meter: 100 },
+            { lane: { en: 'WASM 4-thread (M5 Pro)', 'pt-br': 'WASM 4 threads (M5 Pro)' }, role: 'process', value: { en: `${BROWSER_LAB.appleCpuDecodeTpsTurn2.value} tok/s (33% of GPU) · requires crossOriginIsolated`, 'pt-br': `${String(BROWSER_LAB.appleCpuDecodeTpsTurn2.value).replace('.', ',')} tok/s (33% da GPU) · exige crossOriginIsolated` }, pigment: 'accent', changed: true, meter: 33 },
+            { lane: { en: 'WASM 1-thread (cloud)', 'pt-br': 'WASM 1 thread (nuvem)' }, role: 'state', value: { en: `${BROWSER_LAB.cloudCpu1ThreadDecodeTps.value}–${BROWSER_LAB.cloudCpu1ThreadArithTps.value} tok/s (~2% of GPU) · fallback without isolation`, 'pt-br': `${String(BROWSER_LAB.cloudCpu1ThreadDecodeTps.value).replace('.', ',')}–${String(BROWSER_LAB.cloudCpu1ThreadArithTps.value).replace('.', ',')} tok/s (~2% da GPU) · sem isolamento` }, pigment: 'muted', meter: 2 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Stream & stop', 'pt-br': 'Streaming e parada' },
+        caption: {
+          en: 'Tokens stream back over postMessage; clicking Stop tries cooperative cancellation and terminates the worker after 3,000 ms if needed.',
+          'pt-br': 'Os tokens voltam por postMessage; clicar em Parar tenta cancelamento cooperativo e encerra o worker após 3.000 ms se necessário.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Stream tokens locally with a hard worker-termination fallback', 'pt-br': 'Enviar tokens localmente com fallback rígido de encerramento do worker' },
+          rows: [
+            { lane: { en: 'Token stream', 'pt-br': 'Fluxo de tokens' }, role: 'output', value: { en: 'Worker postMessage → DOM (0 external network traffic)', 'pt-br': 'Worker postMessage → DOM (0 tráfego de rede externa)' }, pigment: 'success', changed: true },
+            { lane: { en: 'Stop guarantee', 'pt-br': 'Garantia de parada' }, role: 'verdict', value: { en: `Cooperative abort → hard terminate after ${BROWSER_LAB.stopFallbackMs.value.toLocaleString('en-US')} ms`, 'pt-br': `Abort cooperativo → encerramento forçado após ${BROWSER_LAB.stopFallbackMs.value.toLocaleString('pt-BR')} ms` }, pigment: 'caution' },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

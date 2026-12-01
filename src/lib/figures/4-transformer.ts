@@ -939,4 +939,158 @@ export const TRACK_4_FIGURES = {
       ],
     },
   },
+
+  /**
+   * 4.2 execution trace: walks the exact 3-token hand calculation from the
+   * lesson (`q=[2,0]`, `k1=[1,0]`, `k2=[0,1]`, `k3=[0.5,1]`) frame by frame so
+   * the reader watches dot products turn into softmax weights and a blended value.
+   */
+  'exec-self-attention-step': {
+    lesson: '4.2-self-attention',
+    title: { en: 'Live trace: one query attending to three tokens', 'pt-br': 'Execução ao vivo: uma query atendendo três tokens' },
+    caption: {
+      en: 'Follow the exact 2D worked example from this lesson: dot products score each key, softmax converts scores into weights summing to 1, and the output blends the three value vectors.',
+      'pt-br': 'Acompanhe o exemplo 2D exato desta aula: produtos escalares pontuam cada key, o softmax converte pontuações em pesos que somam 1 e a saída combina os três vetores value.',
+    },
+    steps: [
+      {
+        label: { en: 'Load Q, K, V', 'pt-br': 'Carregar Q, K, V' },
+        caption: {
+          en: 'One receiving position emits query q = [2, 0] to compare against three candidate keys and their stored values.',
+          'pt-br': 'Uma posição receptora emite a query q = [2; 0] para comparar contra três keys candidatas e seus respectivos values.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Separate addressing (keys) from payload (values)', 'pt-br': 'Separar endereçamento (keys) do conteúdo transportado (values)' },
+          rows: [
+            { lane: { en: 'Query q', 'pt-br': 'Query q' }, role: 'input', value: { en: '[2, 0]', 'pt-br': '[2; 0]' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Keys k₁, k₂, k₃', 'pt-br': 'Keys k₁, k₂, k₃' }, role: 'state', value: { en: 'k₁=[1, 0] · k₂=[0, 1] · k₃=[0.5, 1]', 'pt-br': 'k₁=[1; 0] · k₂=[0; 1] · k₃=[0,5; 1]' }, pigment: 'muted' },
+            { lane: { en: 'Values v₁, v₂, v₃', 'pt-br': 'Values v₁, v₂, v₃' }, role: 'state', value: { en: 'v₁=[10, 0] · v₂=[0, 10] · v₃=[5, 5]', 'pt-br': 'v₁=[10; 0] · v₂=[0; 10] · v₃=[5; 5]' }, pigment: 'muted' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Dot products', 'pt-br': 'Produtos escalares' },
+        caption: {
+          en: 'Multiplying matching coordinates and summing yields raw compatibility scores [2, 0, 1].',
+          'pt-br': 'Multiplicar coordenadas correspondentes e somar produz as pontuações brutas de compatibilidade [2; 0; 1].',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Measure alignment between query and every key', 'pt-br': 'Medir o alinhamento entre a query e cada key' },
+          rows: [
+            { lane: { en: 'q · k₁', 'pt-br': 'q · k₁' }, role: 'process', value: { en: '2×1 + 0×0 = 2.0 (strongest match)', 'pt-br': '2×1 + 0×0 = 2,0 (maior alinhamento)' }, pigment: 'success', changed: true, meter: 100 },
+            { lane: { en: 'q · k₂', 'pt-br': 'q · k₂' }, role: 'process', value: { en: '2×0 + 0×1 = 0.0 (orthogonal)', 'pt-br': '2×0 + 0×1 = 0,0 (ortogonal)' }, pigment: 'muted', changed: true, meter: 0 },
+            { lane: { en: 'q · k₃', 'pt-br': 'q · k₃' }, role: 'process', value: { en: '2×0.5 + 0×1 = 1.0 (partial match)', 'pt-br': '2×0,5 + 0×1 = 1,0 (alinhamento parcial)' }, pigment: 'accent', changed: true, meter: 50 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Softmax weights', 'pt-br': 'Pesos softmax' },
+        caption: {
+          en: 'Softmax turns [2, 0, 1] into non-negative weights [0.67, 0.09, 0.24] summing to 1.0.',
+          'pt-br': 'O softmax converte [2; 0; 1] em pesos não negativos [0,67; 0,09; 0,24] que somam 1,0.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Normalize scores into a convex blend over positions', 'pt-br': 'Normalizar pontuações em uma mistura convexa sobre as posições' },
+          rows: [
+            { lane: { en: 'Position 1 weight', 'pt-br': 'Peso da posição 1' }, role: 'state', value: { en: '0.67 (67% of the output blend)', 'pt-br': '0,67 (67% da mistura de saída)' }, pigment: 'success', changed: true, meter: 67 },
+            { lane: { en: 'Position 2 weight', 'pt-br': 'Peso da posição 2' }, role: 'state', value: { en: '0.09 (9% — small, not zero)', 'pt-br': '0,09 (9% — pequeno, não zero)' }, pigment: 'muted', changed: true, meter: 9 },
+            { lane: { en: 'Position 3 weight', 'pt-br': 'Peso da posição 3' }, role: 'state', value: { en: '0.24 (24% secondary pull)', 'pt-br': '0,24 (24% de contribuição secundária)' }, pigment: 'accent', changed: true, meter: 24 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Blend values', 'pt-br': 'Combinar values' },
+        caption: {
+          en: 'The weighted sum 0.67·[10, 0] + 0.09·[0, 10] + 0.24·[5, 5] produces the new contextual vector [7.9, 2.1].',
+          'pt-br': 'A soma ponderada 0,67·[10; 0] + 0,09·[0; 10] + 0,24·[5; 5] produz o novo vetor contextual [7,9; 2,1].',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Compute the contextualized output vector from weighted values', 'pt-br': 'Calcular o vetor contextualizado a partir dos values ponderados' },
+          rows: [
+            { lane: { en: 'Weighted sum', 'pt-br': 'Soma ponderada' }, role: 'process', value: { en: '[6.7, 0] + [0, 0.9] + [1.2, 1.2]', 'pt-br': '[6,7; 0] + [0; 0,9] + [1,2; 1,2]' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Output vector', 'pt-br': 'Vetor de saída' }, role: 'output', value: { en: '≈ [7.9, 2.1] (pulled mostly from position 1)', 'pt-br': '≈ [7,9; 2,1] (puxado sobretudo pela posição 1)' }, note: { en: 'Real layers scale QKᵀ by 1/√d_k before softmax (lesson 4.3).', 'pt-br': 'Camadas reais escalam QKᵀ por 1/√d_k antes do softmax (aula 4.3).' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 4.18 execution trace: watch one token travel through the counterfactual
+   * 64-expert / top-8 MoE layer defined in `src/lib/model-facts.ts` (`MOE`).
+   */
+  'exec-moe-router-step': {
+    lesson: '4.18-mixture-of-experts',
+    title: { en: 'Live trace: routing one token across 64 experts (top-8)', 'pt-br': 'Execução ao vivo: roteando um token entre 64 experts (top-8)' },
+    caption: {
+      en: 'Step through one token in this lesson’s 64-expert, top-8 counterfactual (built on Qwen3.8-27B’s 5,120 hidden width and 17,408 active FFN budget — not a shipped dense checkpoint).',
+      'pt-br': 'Acompanhe um token no contrafactual de 64 experts e top-8 desta aula (construído sobre a largura oculta de 5.120 e orçamento ativo de 17.408 do Qwen3.8-27B — não é o checkpoint denso publicado).',
+    },
+    steps: [
+      {
+        label: { en: 'Score experts', 'pt-br': 'Pontuar experts' },
+        caption: {
+          en: 'A tiny fp32 linear router multiplies the 5,120-wide hidden vector by 64 rows to score every expert.',
+          'pt-br': 'Um router linear em fp32 multiplica o vetor oculto de 5.120 dimensões por 64 linhas para pontuar cada expert.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Project the token state into one router score per expert', 'pt-br': 'Projetar o estado do token em uma pontuação de router por expert' },
+          rows: [
+            { lane: { en: 'Token vector x', 'pt-br': 'Vetor do token x' }, role: 'input', value: { en: `bf16[${both(QWEN.hiddenSize.value).en}] from post-attention residual`, 'pt-br': `bf16[${both(QWEN.hiddenSize.value)['pt-br']}] vindo do residual pós-atenção` }, pigment: 'muted' },
+            { lane: { en: 'Router matmul', 'pt-br': 'Matmul do router' }, role: 'process', value: { en: `fp32 W_r (${both(QWEN.hiddenSize.value).en} × ${MOE.experts.value}) → ${MOE.experts.value} logits`, 'pt-br': `fp32 W_r (${both(QWEN.hiddenSize.value)['pt-br']} × ${MOE.experts.value}) → ${MOE.experts.value} logits` }, note: { en: 'Kept in fp32 so small score ties stay numerically stable.', 'pt-br': 'Mantido em fp32 para manter empates numéricos estáveis.' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Select top-8', 'pt-br': 'Selecionar top-8' },
+        caption: {
+          en: 'Only the top 8 of 64 experts activate (12.5% of stored FFN weights); the other 56 stay idle for this token.',
+          'pt-br': 'Apenas os 8 maiores entre 64 experts são ativados (12,5% dos pesos de FFN armazenados); os outros 56 ficam ociosos para este token.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Gate sparsely so active FLOPs stay constant while capacity grows 8×', 'pt-br': 'Ativar esparsamente para manter os FLOPs ativos constantes enquanto a capacidade cresce 8×' },
+          rows: [
+            { lane: { en: 'Active experts', 'pt-br': 'Experts ativos' }, role: 'process', value: { en: `${MOE.topK.value} of ${MOE.experts.value} selected · width ${both(MOE.expertWidth.value).en} each`, 'pt-br': `${MOE.topK.value} de ${MOE.experts.value} selecionados · largura ${both(MOE.expertWidth.value)['pt-br']} cada` }, pigment: 'success', changed: true, meter: 12.5 },
+            { lane: { en: 'Skipped experts', 'pt-br': 'Experts pulados' }, role: 'state', value: { en: '56 experts compute zero FLOPs (87.5% skipped)', 'pt-br': '56 experts executam zero FLOPs (87,5% pulados)' }, pigment: 'muted', meter: 87.5 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Dispatch & run', 'pt-br': 'Despachar e rodar' },
+        caption: {
+          en: 'Top-8 copies of the hidden state (80 KiB per layer) reach the chosen experts, whose combined width equals one dense FFN (8 × 2,176 = 17,408).',
+          'pt-br': 'Cópias top-8 do estado oculto (80 KiB por camada) chegam aos experts escolhidos, cuja largura somada iguala uma FFN densa (8 × 2.176 = 17.408).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Execute active experts in parallel at matched dense compute', 'pt-br': 'Executar os experts ativos em paralelo com o mesmo custo do denso' },
+          rows: [
+            { lane: { en: 'Dispatch traffic', 'pt-br': 'Tráfego de despacho' }, role: 'tool', value: { en: '8 × 5,120 × 2 B = 80 KiB per token per layer', 'pt-br': '8 × 5.120 × 2 B = 80 KiB por token por camada' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Active FFN width', 'pt-br': 'Largura FFN ativa' }, role: 'process', value: { en: `8 × ${both(MOE.expertWidth.value).en} = ${both(QWEN.ffnIntermediate.value).en} (matches dense layer)`, 'pt-br': `8 × ${both(MOE.expertWidth.value)['pt-br']} = ${both(QWEN.ffnIntermediate.value)['pt-br']} (iguala a camada densa)` }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Weighted combine', 'pt-br': 'Combinação ponderada' },
+        caption: {
+          en: 'Renormalized router weights scale each active expert’s output and sum them back into the residual stream.',
+          'pt-br': 'Os pesos renormalizados do router escalam a saída de cada expert ativo e somam tudo de volta no fluxo residual.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Merge expert outputs into one residual update', 'pt-br': 'Fundir as saídas dos experts em uma única atualização residual' },
+          rows: [
+            { lane: { en: 'Combine sum', 'pt-br': 'Soma combinada' }, role: 'output', value: { en: 'y = Σᵢ gᵢ · Expertᵢ(x) → bf16[5,120]', 'pt-br': 'y = Σᵢ gᵢ · Expertᵢ(x) → bf16[5.120]' }, pigment: 'success', changed: true },
+            { lane: { en: 'Memory trade-off', 'pt-br': 'Trade-off de memória' }, role: 'verdict', value: { en: '5.4× total stored parameters (~294 GB bf16 vs 54 GB dense)', 'pt-br': '5,4× mais parâmetros armazenados (~294 GB bf16 vs 54 GB denso)' }, pigment: 'caution', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

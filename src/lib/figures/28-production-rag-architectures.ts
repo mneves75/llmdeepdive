@@ -344,4 +344,80 @@ export const TRACK_28_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 28.2 execution trace: walks production RAG context assembly from raw
+   * retrieved chunks through deduplication, edge-first placement, provenance
+   * tagging, and prefix-cache-friendly prompt ordering.
+   */
+  'exec-rag-context-assembly': {
+    lesson: '28.2-baseline-rag-and-context-assembly',
+    title: { en: 'Live trace: assembling a grounded RAG prompt window', 'pt-br': 'Execução ao vivo: montando uma janela RAG ancorada em evidências' },
+    caption: {
+      en: 'See how raw top-k chunks become a clean, cache-friendly prompt: enforce a strict token budget, deduplicate overlapping hits, place top evidence at the edges, and tag every source ID.',
+      'pt-br': 'Veja como trechos brutos top-k viram um prompt limpo e amigo de cache: aplica orçamento fixo de tokens, remove sobreposições, coloca a melhor evidência nas bordas e etiqueta cada fonte.',
+    },
+    steps: [
+      {
+        label: { en: 'Retrieve & dedup', 'pt-br': 'Recuperar e deduplicar' },
+        caption: {
+          en: 'Overlapping chunks from the same document waste context budget; deduplication merges duplicates and expands to parent section boundaries.',
+          'pt-br': 'Trechos sobrepostos do mesmo documento desperdiçam orçamento; a deduplicação funde duplicatas e expande para a seção pai.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Eliminate duplicate chunks before spending context tokens', 'pt-br': 'Eliminar trechos duplicados antes de gastar tokens da janela' },
+          rows: [
+            { lane: { en: 'Raw top-10 hits', 'pt-br': 'Top-10 bruto' }, role: 'input', value: { en: '10 chunks · 3 overlapping spans from the same policy doc', 'pt-br': '10 trechos · 3 trechos sobrepostos do mesmo documento' }, pigment: 'caution', changed: true },
+            { lane: { en: 'After dedup + parent', 'pt-br': 'Após dedup + pai' }, role: 'process', value: { en: '6 of 10 passages kept (60%) with clean section boundaries', 'pt-br': '6 de 10 passagens mantidas (60%) com fronteiras limpas de seção' }, pigment: 'success', changed: true, meter: 60 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Edge-first ordering', 'pt-br': 'Ordem nas bordas' },
+        caption: {
+          en: 'To counter the lost-in-the-middle effect, the strongest evidence sits at the start and end of the evidence block rather than buried in the center.',
+          'pt-br': 'Para mitigar o efeito lost-in-the-middle, as evidências mais fortes ficam no início e no fim do bloco, em vez de enterradas no meio.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Place highest-ranked evidence at high-attention edges', 'pt-br': 'Posicionar as evidências mais fortes nas bordas de maior atenção' },
+          rows: [
+            { lane: { en: 'Edge slots', 'pt-br': 'Posições de borda' }, role: 'process', value: { en: '[#1 best] · [#3] · [#5] · [#6] · [#4] · [#2 second-best]', 'pt-br': '[#1 melhor] · [#3] · [#5] · [#6] · [#4] · [#2 segundo melhor]' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Budget check', 'pt-br': 'Checagem de orçamento' }, role: 'state', value: { en: 'Fits fixed evidence slice; lower-ranked overflow dropped cleanly', 'pt-br': 'Cabe na fatia fixa de evidências; excedente de menor rank descartado' }, pigment: 'success' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Tag provenance', 'pt-br': 'Etiquetar proveniência' },
+        caption: {
+          en: 'Each passage receives an explicit source ID and revision metadata, wrapped as untrusted data so citations stay verifiable.',
+          'pt-br': 'Cada passagem recebe ID explícito de fonte e versão, encapsulada como dado não confiável para manter as citações verificáveis.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Attach verifiable source IDs and separate evidence from instructions', 'pt-br': 'Anexar IDs verificáveis de fonte e separar evidência de instruções' },
+          rows: [
+            { lane: { en: 'Tagged block', 'pt-br': 'Bloco etiquetado' }, role: 'tool', value: { en: 'wrapped: <source id="doc_14#s2" rev="2026-10">…</source>', 'pt-br': 'encapsulado: <source id="doc_14#s2" rev="2026-10">…</source>' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Grounding rule', 'pt-br': 'Regra de ancoragem' }, role: 'state', value: { en: 'Every claim must cite an attached source id or abstain', 'pt-br': 'Cada afirmação deve citar um id anexado ou abster-se' }, pigment: 'caution' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Preserve prefix cache', 'pt-br': 'Preservar prefix cache' },
+        caption: {
+          en: 'Static system instructions stay first (cacheable across all users), while per-query retrieved chunks and the user question sit at the suffix.',
+          'pt-br': 'Instruções estáticas de sistema ficam primeiro (cacheáveis entre usuários), enquanto os trechos recuperados e a pergunta ficam no sufixo.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Order static instructions before dynamic retrieved evidence', 'pt-br': 'Ordenar instruções estáticas antes das evidências dinâmicas' },
+          rows: [
+            { lane: { en: 'Static prefix', 'pt-br': 'Prefixo estático' }, role: 'state', value: { en: 'System instructions + citation format (shared prefix cache HIT)', 'pt-br': 'Instruções do sistema + formato de citação (prefix cache HIT compartilhado)' }, pigment: 'success', changed: true },
+            { lane: { en: 'Dynamic suffix', 'pt-br': 'Sufixo dinâmico' }, role: 'output', value: { en: 'Tagged retrieved passages + user query → grounded cited reply', 'pt-br': 'Passagens etiquetadas + pergunta → resposta ancorada com citações' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>

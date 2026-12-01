@@ -19,6 +19,17 @@ import { kvCounterfactual } from '~/lib/lab-math'
 import { SAMPLING_PRESETS, sampleDistribution } from '~/lib/sampling-math'
 import type { Figure, FigureStep, Localised } from './types'
 
+const SAMPLING_CODE_PRESET = SAMPLING_PRESETS.find((p) => p.id === 'code')!
+const SAMPLING_TRACE_RAW = sampleDistribution({ candidates: SAMPLING_CODE_PRESET.candidates, temperature: 1.0, topK: 6, topP: 1.0, minP: 0 })!
+const SAMPLING_TRACE_COOL = sampleDistribution({ candidates: SAMPLING_CODE_PRESET.candidates, temperature: 0.7, topK: 6, topP: 1.0, minP: 0 })!
+const SAMPLING_TRACE_FINAL = sampleDistribution({ candidates: SAMPLING_CODE_PRESET.candidates, temperature: 0.7, topK: 20, topP: 0.8, minP: 0 })!
+const SAMPLING_TRACE_SURVIVORS = SAMPLING_TRACE_FINAL.tokens.filter((t) => t.kept)
+const SAMPLING_TRACE_CUT = SAMPLING_TRACE_FINAL.tokens.length - SAMPLING_TRACE_SURVIVORS.length
+const tracePct = (v: number): Localised => ({
+  en: `${(v * 100).toFixed(1)}%`,
+  'pt-br': `${(v * 100).toFixed(1).replace('.', ',')}%`,
+})
+
 /** A model fact formatted for each locale's prose (248,320 / 248.320). */
 const both = (value: number): Localised => ({
   en: formatNumber('en', value),
@@ -1261,6 +1272,160 @@ export const TRACK_7_FIGURES = {
             { label: { en: '2. Add real context', 'pt-br': '2. Somar contexto real' }, detail: { en: 'KV + 144 MiB state + workspace', 'pt-br': 'KV + 144 MiB estado + workspace' }, pigment: 'caution' },
             { label: { en: '3. Verify hybrid support', 'pt-br': '3. Conferir suporte híbrido' }, detail: { en: 'DeltaNet + native packed kernels', 'pt-br': 'DeltaNet + kernels empacotados nativos' }, pigment: 'danger' },
             { label: { en: '4. Measure live', 'pt-br': '4. Medir ao vivo' }, detail: { en: 'TTFT, sustained tok/s & peak RAM', 'pt-br': 'TTFT, tok/s sustentado e pico de RAM' }, pigment: 'success' },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 7.1 execution trace: contrasts parallel prefill vs sequential decode on
+   * Qwen3.8-27B's hybrid architecture and pricing asymmetry.
+   */
+  'exec-prefill-decode-turn': {
+    lesson: '7.1-what-actually-happens-when-you-hit-send',
+    title: { en: 'Live trace: one request from gateway to streamed tokens', 'pt-br': 'Execução ao vivo: uma requisição do gateway aos tokens em streaming' },
+    caption: {
+      en: 'Watch why output tokens cost over 10× more than input tokens on the lesson’s illustrative 300-in / 500-out Workers AI request (Aug 2026 pricing: USD 0.45/M in, USD 3.20/M out).',
+      'pt-br': 'Veja por que tokens de saída custam mais de 10× mais que entrada na requisição ilustrativa de 300 entrada / 500 saída no Workers AI (preços ago/2026: USD 0,45/M entrada, USD 3,20/M saída).',
+    },
+    steps: [
+      {
+        label: { en: 'Gateway & template', 'pt-br': 'Gateway e template' },
+        caption: {
+          en: 'Auth, quota, and schema limits run first; the chat template wraps system + user text and maps it to 300 integer ids.',
+          'pt-br': 'Autenticação, cota e limites de schema rodam primeiro; o chat template envolve sistema + usuário e converte tudo em 300 ids inteiros.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Validate request boundaries before touching GPU memory', 'pt-br': 'Validar fronteiras da requisição antes de alocar memória na GPU' },
+          rows: [
+            { lane: { en: 'Edge gateway', 'pt-br': 'Gateway de borda' }, role: 'tool', value: { en: 'auth OK · quota OK · request_id assigned', 'pt-br': 'auth OK · cota OK · request_id atribuído' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Chat template', 'pt-br': 'Template de chat' }, role: 'process', value: { en: 'system + user wrapped → 300 prompt token ids', 'pt-br': 'sistema + usuário montados → 300 ids de prompt' }, pigment: 'accent', changed: true },
+          ],
+        },
+      },
+      {
+        label: { en: 'Prefill (1 pass)', 'pt-br': 'Prefill (1 passagem)' },
+        caption: {
+          en: 'All 300 prompt tokens flow through all 64 layers in parallel, populating 16 KV-cache layers and 48 fixed-size DeltaNet states.',
+          'pt-br': 'Todos os 300 tokens do prompt atravessam as 64 camadas em paralelo, preenchendo 16 camadas de KV cache e 48 estados DeltaNet de tamanho fixo.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Process the entire prompt in one compute-dense pass (TTFT)', 'pt-br': 'Processar todo o prompt em uma passagem densa em cálculo (TTFT)' },
+          rows: [
+            { lane: { en: '64-layer prefill', 'pt-br': 'Prefill em 64 camadas' }, role: 'process', value: { en: '300 tokens in parallel → 16 KV layers + 48 DeltaNet states', 'pt-br': '300 tokens em paralelo → 16 camadas KV + 48 estados DeltaNet' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Input cost share', 'pt-br': 'Parcela de custo de entrada' }, role: 'state', value: { en: 'USD 0.000135 (~8% of total request cost)', 'pt-br': 'USD 0,000135 (~8% do custo total da requisição)' }, pigment: 'success', changed: true, meter: 8 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Decode (500 passes)', 'pt-br': 'Decode (500 passagens)' },
+        caption: {
+          en: 'Generating a 500-token answer requires ~500 sequential target passes in baseline decoding — reading active weights every time.',
+          'pt-br': 'Gerar uma resposta de 500 tokens exige ~500 passagens sequenciais no decode padrão — lendo os pesos ativos a cada token.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Emit one token per pass while reusing stored prompt state', 'pt-br': 'Emitir um token por passagem reaproveitando o estado do prompt' },
+          rows: [
+            { lane: { en: 'Autoregressive loop', 'pt-br': 'Loop autoregressivo' }, role: 'process', value: { en: '500 sequential passes (1 token appended per step)', 'pt-br': '500 passagens sequenciais (1 token anexado por passo)' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Output cost share', 'pt-br': 'Parcela de custo de saída' }, role: 'state', value: { en: 'USD 0.0016 (~92% of total USD 0.0017 request)', 'pt-br': 'USD 0,0016 (~92% do total de USD 0,0017)' }, pigment: 'danger', changed: true, meter: 92 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Stream & reclaim', 'pt-br': 'Streaming e limpeza' },
+        caption: {
+          en: 'Detokenization streams complete UTF-8 sequences to the client; on EOS or cancel, KV blocks return immediately to the allocator.',
+          'pt-br': 'A detokenização envia sequências UTF-8 completas ao cliente; no EOS ou cancelamento, os blocos de KV voltam imediatamente ao alocador.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Buffer partial UTF-8 bytes and reclaim KV blocks on stop', 'pt-br': 'Acumular bytes UTF-8 parciais e devolver blocos de KV ao parar' },
+          rows: [
+            { lane: { en: 'Detokenizer', 'pt-br': 'Detokenizer' }, role: 'output', value: { en: 'Buffers partial UTF-8 bytes before flushing SSE chunks', 'pt-br': 'Acumula bytes UTF-8 parciais antes de enviar chunks SSE' }, pigment: 'accent', changed: true },
+            { lane: { en: 'Allocator cleanup', 'pt-br': 'Limpeza do alocador' }, role: 'verdict', value: { en: 'Stop/cancel halts decode and frees KV cache blocks', 'pt-br': 'Parada/cancelamento interrompe decode e libera blocos de KV' }, pigment: 'success', changed: true },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 7.4 execution trace: runs the exact `code` preset from `sampling-math.ts`
+   * ("def fib(n): return …") at Qwen's instruct settings (T=0.7, top-p=0.80)
+   * so the trace and the interactive SamplingLab below agree to the decimal.
+   */
+  'exec-sampling-cut-step': {
+    lesson: '7.4-sampling',
+    title: { en: 'Live trace: temperature + top-p on "def fib(n): return …"', 'pt-br': 'Execução ao vivo: temperature + top-p em "def fib(n): return …"' },
+    caption: {
+      en: 'Exact arithmetic from this lesson’s sampling lab (illustrative 6-token shortlist) under Qwen’s instruct preset (T = 0.7, top-p = 0.80, top-k = 20).',
+      'pt-br': 'Aritmética exata do laboratório de amostragem desta aula (lista ilustrativa de 6 tokens) no preset instruct do Qwen (T = 0,7, top-p = 0,80, top-k = 20).',
+    },
+    steps: [
+      {
+        label: { en: 'Raw logits (T=1)', 'pt-br': 'Logits brutos (T=1)' },
+        caption: {
+          en: 'Before cooling or truncation, all six candidates share probability mass; the leader "n" holds under half.',
+          'pt-br': 'Antes de esfriar ou truncar, os seis candidatos dividem a massa de probabilidade; o líder "n" tem menos da metade.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Start from unscaled model logits and baseline softmax', 'pt-br': 'Partir dos logits sem escala e do softmax de referência' },
+          rows: [
+            { lane: { en: '"n" (logit 2.9)', 'pt-br': '"n" (logit 2,9)' }, role: 'state', value: { en: `${tracePct(SAMPLING_TRACE_RAW.tokens[0]!.rawProb).en} baseline`, 'pt-br': `${tracePct(SAMPLING_TRACE_RAW.tokens[0]!.rawProb)['pt-br']} base` }, pigment: 'accent', changed: true, meter: SAMPLING_TRACE_RAW.tokens[0]!.rawProb * 100 },
+            { lane: { en: '"1" (logit 2.4)', 'pt-br': '"1" (logit 2,4)' }, role: 'state', value: { en: `${tracePct(SAMPLING_TRACE_RAW.tokens[1]!.rawProb).en} baseline`, 'pt-br': `${tracePct(SAMPLING_TRACE_RAW.tokens[1]!.rawProb)['pt-br']} base` }, pigment: 'accent', meter: SAMPLING_TRACE_RAW.tokens[1]!.rawProb * 100 },
+            { lane: { en: '"fib" (logit 2.0)', 'pt-br': '"fib" (logit 2,0)' }, role: 'state', value: { en: `${tracePct(SAMPLING_TRACE_RAW.tokens[2]!.rawProb).en} baseline`, 'pt-br': `${tracePct(SAMPLING_TRACE_RAW.tokens[2]!.rawProb)['pt-br']} base` }, pigment: 'muted', meter: SAMPLING_TRACE_RAW.tokens[2]!.rawProb * 100 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Cool to T=0.7', 'pt-br': 'Esfriar p/ T=0,7' },
+        caption: {
+          en: 'Dividing every logit by 0.7 widens gaps before softmax, concentrating mass onto the top three tokens.',
+          'pt-br': 'Dividir cada logit por 0,7 amplia as diferenças antes do softmax, concentrando massa nos três primeiros tokens.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Sharpen score gaps via z / T before truncation', 'pt-br': 'Afiar as diferenças via z / T antes do truncamento' },
+          rows: [
+            { lane: { en: '"n" (z/0.7 = 4.14)', 'pt-br': '"n" (z/0,7 = 4,14)' }, role: 'process', value: { en: `rises to ${tracePct(SAMPLING_TRACE_COOL.tokens[0]!.rawProb).en}`, 'pt-br': `sobe para ${tracePct(SAMPLING_TRACE_COOL.tokens[0]!.rawProb)['pt-br']}` }, pigment: 'accent', changed: true, meter: SAMPLING_TRACE_COOL.tokens[0]!.rawProb * 100 },
+            { lane: { en: '"1" (z/0.7 = 3.43)', 'pt-br': '"1" (z/0,7 = 3,43)' }, role: 'process', value: { en: `${tracePct(SAMPLING_TRACE_COOL.tokens[1]!.rawProb).en} after cooling`, 'pt-br': `${tracePct(SAMPLING_TRACE_COOL.tokens[1]!.rawProb)['pt-br']} após esfriar` }, pigment: 'accent', changed: true, meter: SAMPLING_TRACE_COOL.tokens[1]!.rawProb * 100 },
+            { lane: { en: '"fib" (z/0.7 = 2.86)', 'pt-br': '"fib" (z/0,7 = 2,86)' }, role: 'process', value: { en: `${tracePct(SAMPLING_TRACE_COOL.tokens[2]!.rawProb).en} after cooling`, 'pt-br': `${tracePct(SAMPLING_TRACE_COOL.tokens[2]!.rawProb)['pt-br']} após esfriar` }, pigment: 'muted', changed: true, meter: SAMPLING_TRACE_COOL.tokens[2]!.rawProb * 100 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Cut at top-p 0.80', 'pt-br': 'Cortar em top-p 0,80' },
+        caption: {
+          en: 'Cumulative mass crosses 0.80 once "fib" joins "n" and "1", so the remaining tail tokens ("0", "[", "None") are deleted.',
+          'pt-br': 'A massa acumulada cruza 0,80 assim que "fib" se junta a "n" e "1", eliminando os tokens restantes da cauda ("0", "[", "None").',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Keep the smallest prefix crossing cumulative mass p = 0.80', 'pt-br': 'Manter o menor prefixo que cruza a massa acumulada p = 0,80' },
+          rows: [
+            { lane: { en: 'Nucleus kept', 'pt-br': 'Núcleo mantido' }, role: 'state', value: { en: `${SAMPLING_TRACE_SURVIVORS.length} survivors ("n", "1", "fib") hold ${tracePct(SAMPLING_TRACE_SURVIVORS.reduce((sum, token) => sum + token.rawProb, 0)).en} (crossing 80% cutoff)`, 'pt-br': `${SAMPLING_TRACE_SURVIVORS.length} sobreviventes ("n", "1", "fib") somam ${tracePct(SAMPLING_TRACE_SURVIVORS.reduce((sum, token) => sum + token.rawProb, 0))['pt-br']} (cruzando o corte de 80%)` }, pigment: 'success', changed: true, meter: SAMPLING_TRACE_SURVIVORS.reduce((sum, token) => sum + token.rawProb, 0) * 100 },
+            { lane: { en: 'Tail pruned', 'pt-br': 'Cauda cortada' }, role: 'verdict', value: { en: `${SAMPLING_TRACE_CUT} tokens removed ("0", "[", "None") → probability 0%`, 'pt-br': `${SAMPLING_TRACE_CUT} tokens removidos ("0", "[", "None") → probabilidade 0%` }, pigment: 'danger', changed: true, meter: 0 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Renormalize & draw', 'pt-br': 'Renormalizar e sortear' },
+        caption: {
+          en: 'The surviving probabilities rescale to sum to 100% before the runtime RNG draws one token.',
+          'pt-br': 'As probabilidades sobreviventes são reescaladas para somar 100% antes de o gerador aleatório do runtime sortear um token.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Rescale surviving nucleus to 1.0 and sample one token', 'pt-br': 'Reescalar o núcleo sobrevivente para 1,0 e sortear um token' },
+          rows: [
+            { lane: { en: '"n" (kept)', 'pt-br': '"n" (mantido)' }, role: 'output', value: { en: `${tracePct(SAMPLING_TRACE_SURVIVORS[0]!.finalProb).en} final draw chance`, 'pt-br': `${tracePct(SAMPLING_TRACE_SURVIVORS[0]!.finalProb)['pt-br']} de chance final` }, pigment: 'success', changed: true, meter: SAMPLING_TRACE_SURVIVORS[0]!.finalProb * 100 },
+            { lane: { en: '"1" (kept)', 'pt-br': '"1" (mantido)' }, role: 'output', value: { en: `${tracePct(SAMPLING_TRACE_SURVIVORS[1]!.finalProb).en} final draw chance`, 'pt-br': `${tracePct(SAMPLING_TRACE_SURVIVORS[1]!.finalProb)['pt-br']} de chance final` }, pigment: 'accent', changed: true, meter: SAMPLING_TRACE_SURVIVORS[1]!.finalProb * 100 },
+            { lane: { en: '"fib" (kept)', 'pt-br': '"fib" (mantido)' }, role: 'output', value: { en: `${tracePct(SAMPLING_TRACE_SURVIVORS[2]!.finalProb).en} final draw chance`, 'pt-br': `${tracePct(SAMPLING_TRACE_SURVIVORS[2]!.finalProb)['pt-br']} de chance final` }, pigment: 'caution', changed: true, meter: SAMPLING_TRACE_SURVIVORS[2]!.finalProb * 100 },
           ],
         },
       },

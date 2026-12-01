@@ -722,4 +722,80 @@ export const TRACK_11_FIGURES = {
       },
     ],
   },
+
+  /**
+   * 11.6 execution trace: walks one verified Forge C1 TP2 speculative-verify
+   * step across two M6 Mac minis using exact `ANEMLL_TP2` measurements.
+   */
+  'exec-tp2-rdma-decode': {
+    lesson: '11.6-two-mac-tp2-rdma-and-gpu-ane-hybrid',
+    title: { en: 'Live trace: one two-Mac TP2 RDMA verify step (Forge C1)', 'pt-br': 'Execução ao vivo: um passo de verificação TP2 RDMA em dois Macs (Forge C1)' },
+    caption: {
+      en: 'Exact numbers from the pinned ANEMLL Forge TP2 paper across two 170 GB/s M6 Mac minis with side-loaded TB4 RDMA: 27 Nov matched throughput run (`r20c`), 28 Nov FFN imbalance profile, and a separate live one-Mac top-token agreement check.',
+      'pt-br': 'Números exatos do artigo fixado ANEMLL Forge TP2 em dois Mac mini M6 de 170 GB/s com TB4 RDMA: throughput pareado de 27 nov (`r20c`), perfil de desbalanceamento FFN de 28 nov e checagem separada de acordo no token de topo contra 1 Mac.',
+    },
+    steps: [
+      {
+        label: { en: 'Sharded weights', 'pt-br': 'Pesos fatiados' },
+        caption: {
+          en: 'Both Macs run the 64 layers in parallel, splitting the 17,408-wide FFN unevenly (8,192 on Mac 1, 9,216 on Mac 2) to stay aligned to 1,024-wide Hadamard blocks — leaving a 1.40 ms wait in the 28 Nov profile.',
+          'pt-br': 'Os dois Macs rodam as 64 camadas em paralelo, dividindo a FFN de 17.408 canais de forma desigual (8.192 no Mac 1, 9.216 no Mac 2) para manter o alinhamento em blocos Hadamard de 1.024 — gerando 1,40 ms de espera no perfil de 28 nov.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Split weights across two unified-memory buses (340 GB/s combined)', 'pt-br': 'Dividir pesos entre dois barramentos de memória unificada (340 GB/s combinados)' },
+          rows: [
+            { lane: { en: 'Mac 1 (32 GB)', 'pt-br': 'Mac 1 (32 GB)' }, role: 'process', value: { en: `${ANEMLL_TP2.sharding.ffnMac1Channels.toLocaleString('en-US')} / 17,408 FFN channels (47%) · ${ANEMLL_TP2.hardware.perMacRatedBandwidthGbS} GB/s bus`, 'pt-br': `${ANEMLL_TP2.sharding.ffnMac1Channels.toLocaleString('pt-BR')} / 17.408 canais FFN (47%) · barramento de ${ANEMLL_TP2.hardware.perMacRatedBandwidthGbS} GB/s` }, pigment: 'accent', changed: true, meter: 47 },
+            { lane: { en: 'Mac 2 (24 GB)', 'pt-br': 'Mac 2 (24 GB)' }, role: 'process', value: { en: `${ANEMLL_TP2.sharding.ffnMac2Channels.toLocaleString('en-US')} / 17,408 FFN channels (53%) · ${ANEMLL_TP2.sharding.ffnImbalanceWaitMs} ms wait (28 Nov profile)`, 'pt-br': `${ANEMLL_TP2.sharding.ffnMac2Channels.toLocaleString('pt-BR')} / 17.408 canais FFN (53%) · ${String(ANEMLL_TP2.sharding.ffnImbalanceWaitMs).replace('.', ',')} ms de espera (perfil 28 nov)` }, pigment: 'caution', changed: true, meter: 53 },
+          ],
+        },
+      },
+      {
+        label: { en: 'RDMA AllReduce', 'pt-br': 'AllReduce RDMA' },
+        caption: {
+          en: 'Each 8-token verify step exchanges 128 small AllReduces (80 KiB payload) over Thunderbolt 4 RDMA in 19–23 µs per exchange.',
+          'pt-br': 'Cada passo de verificação de 8 tokens troca 128 AllReduces curtos (payload de 80 KiB) via Thunderbolt 4 RDMA em 19–23 µs por troca.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Synchronize partial sums without saturating the wire', 'pt-br': 'Sincronizar somas parciais sem saturar o enlace' },
+          rows: [
+            { lane: { en: 'Wire exchange', 'pt-br': 'Troca no enlace' }, role: 'tool', value: { en: `${ANEMLL_TP2.sharding.allReducesPerVerify} AllReduces × ${ANEMLL_TP2.sharding.verify8PayloadKib} KiB (${ANEMLL_TP2.sharding.rdmaExchange8UsMin}–${ANEMLL_TP2.sharding.rdmaExchange8UsMax} µs each)`, 'pt-br': `${ANEMLL_TP2.sharding.allReducesPerVerify} AllReduces × ${ANEMLL_TP2.sharding.verify8PayloadKib} KiB (${ANEMLL_TP2.sharding.rdmaExchange8UsMin}–${ANEMLL_TP2.sharding.rdmaExchange8UsMax} µs cada)` }, pigment: 'accent', changed: true },
+            { lane: { en: 'Total RDMA wait', 'pt-br': 'Espera total RDMA' }, role: 'state', value: { en: `${ANEMLL_TP2.sharding.rdmaWait8MsMin}–${ANEMLL_TP2.sharding.rdmaWait8MsMax} ms (~10% of ${ANEMLL_TP2.sharding.pass64Layer8MsMin}–${ANEMLL_TP2.sharding.pass64Layer8MsMax} ms pass)`, 'pt-br': `${String(ANEMLL_TP2.sharding.rdmaWait8MsMin).replace('.', ',')}–${String(ANEMLL_TP2.sharding.rdmaWait8MsMax).replace('.', ',')} ms (~10% do passo de ${String(ANEMLL_TP2.sharding.pass64Layer8MsMin).replace('.', ',')}–${String(ANEMLL_TP2.sharding.pass64Layer8MsMax).replace('.', ',')} ms)` }, pigment: 'success', changed: true, meter: 10 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Avoid socket trap', 'pt-br': 'Evitar armadilha' },
+        caption: {
+          en: 'An idle Thunderbolt socket in the worker process slowed the GPU loop by 1.7× (566–632 µs → 1,000–1,062 µs); moving it to a helper process restored 549–628 µs.',
+          'pt-br': 'Um socket Thunderbolt ocioso no processo worker desacelerou o loop da GPU em 1,7× (566–632 µs → 1.000–1.062 µs); movê-lo para um processo auxiliar recuperou 549–628 µs.',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Isolate Thunderbolt socket I/O from the GPU worker process', 'pt-br': 'Isolar o socket Thunderbolt do processo worker de GPU' },
+          rows: [
+            { lane: { en: 'Idle TB socket', 'pt-br': 'Socket TB ocioso' }, role: 'verdict', value: { en: '1,000–1,062 µs per loop (100% slowed baseline, 1.7× slower)', 'pt-br': '1.000–1.062 µs por loop (base lenta 100%, 1,7× mais lento)' }, pigment: 'danger', meter: 100 },
+            { lane: { en: 'Helper process', 'pt-br': 'Processo auxiliar' }, role: 'output', value: { en: '549–628 µs per loop (~57% of slowed time; matches solo 566–632 µs)', 'pt-br': '549–628 µs por loop (~57% do tempo lento; iguala solo 566–632 µs)' }, pigment: 'success', changed: true, meter: 57 },
+          ],
+        },
+      },
+      {
+        label: { en: 'Verified throughput', 'pt-br': 'Throughput medido' },
+        caption: {
+          en: 'In the 27 Nov matched run (thinking-off, 8K context), two Macs rose from 45.06 tok/s to 81.91 tok/s (1.82× weighted speedup). In a separate live one-Mac comparison, two-Mac outputs matched the top token at 248 of 253 positions (98.02%, not bit-for-bit identical).',
+          'pt-br': 'Na rodada pareada de 27 nov (thinking desligado, contexto 8K), dois Macs subiram de 45,06 tok/s para 81,91 tok/s (ganho ponderado de 1,82×). Em comparação separada contra 1 Mac ao vivo, a saída em dois Macs concordou no token de topo em 248 de 253 posições (98,02%, não idêntica bit a bit).',
+        },
+        body: {
+          kind: 'trace',
+          subgoal: { en: 'Compare matched 27 Nov throughput and separate top-token agreement', 'pt-br': 'Comparar throughput pareado de 27 nov e acordo separado no token de topo' },
+          rows: [
+            { lane: { en: '1 Mac (27 Nov, 8K)', 'pt-br': '1 Mac (27 nov, 8K)' }, role: 'state', value: { en: '45.06 tok/s (55% of 2-Mac rate) · 5.243 mean accepted tokens', 'pt-br': '45,06 tok/s (55% da taxa em 2 Macs) · média de 5,243 tokens aceitos' }, pigment: 'muted', meter: 55 },
+            { lane: { en: '2 Macs TP2 (27 Nov)', 'pt-br': '2 Macs TP2 (27 nov)' }, role: 'output', value: { en: '81.91 tok/s (1.82× weighted speedup over 1 Mac)', 'pt-br': '81,91 tok/s (ganho ponderado de 1,82× sobre 1 Mac)' }, pigment: 'success', changed: true, meter: 100 },
+            { lane: { en: 'Live agreement check', 'pt-br': 'Acordo ao vivo' }, role: 'verdict', value: { en: '248 / 253 positions matched top token (98.02%, separate run)', 'pt-br': '248 / 253 posições concordaram no token de topo (98,02%, rodada separada)' }, pigment: 'accent', changed: true, meter: 98 },
+          ],
+        },
+      },
+    ],
+  },
 } as const satisfies Record<string, Figure>
