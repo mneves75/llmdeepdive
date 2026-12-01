@@ -2,7 +2,6 @@
 import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
 import sitemap from '@astrojs/sitemap'
-import tailwindcss from '@tailwindcss/vite'
 import pagefind from 'astro-pagefind'
 import { unified } from '@astrojs/markdown-remark'
 import remarkMath from 'remark-math'
@@ -134,7 +133,6 @@ export default defineConfig({
   })],
 
   vite: {
-    plugins: [tailwindcss()],
     build: {
       // Surfaces accidental fat chunks; the real gate is scripts/bundle-budget.mjs.
       chunkSizeWarningLimit: 200,
