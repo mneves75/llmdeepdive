@@ -28,41 +28,41 @@ colors:
   caution: "light-dark(#7d5d00, #f1cd6b)"
 typography:
   display:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontSize: "clamp(2.5rem, 5.8vw, 6rem)"
     fontWeight: 860
     lineHeight: 0.99
     letterSpacing: "-0.055em"
     fontVariation: "'wdth' 89"
   numeral:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontSize: "clamp(4rem, 3rem + 5vw, 7.5rem)"
     fontWeight: 860
     lineHeight: 0.8
     letterSpacing: "-0.04em"
     fontVariation: "'wdth' 125"
   headline:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontSize: "clamp(2rem, 1.2rem + 3vw, 3.75rem)"
     fontWeight: 760
     lineHeight: 0.96
     letterSpacing: "-0.03em"
     fontVariation: "'wdth' 118"
   lesson-title:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontSize: "clamp(2.5rem, 1.7rem + 3.35vw, 5.4rem)"
     fontWeight: 760
     lineHeight: 0.99
     letterSpacing: "-0.03em"
     fontVariation: "'wdth' 90"
   title:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 760
     lineHeight: 1.1
     letterSpacing: "-0.03em"
   plate-name:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontWeight: 760
     letterSpacing: "-0.03em"
     fontVariation: "'wdth' 100"
@@ -77,7 +77,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.7
   label:
-    fontFamily: "Mona Sans Variable, Mona Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 640
     lineHeight: 1.2
@@ -216,7 +216,7 @@ stops under reduced motion.
 - A white desk plate and a neutral night plate, with one meaning per pigment in both editions.
 - Tier pigments that follow stellar spectral class, from hot blue to brown-dwarf magenta.
 - Course state drawn as marks: open ring, filled star, crimson reticle.
-- Mona Sans on its width axis for display, system stacks for reading and data.
+- Deep Dive Sans, derived from Mona Sans, for display. System stacks for reading and data.
 - Hairline rules, shallow radii, no rest shadows.
 - One shared ambient clock for the sky, the comet and the instrument.
 
@@ -320,8 +320,8 @@ defect, and the contrast gate fails one above chroma 0.01.
 
 ## Typography
 
-**Display Font:** self-hosted Mona Sans Variable (weight 400–860), with a
-metric-adjusted local Mona Sans Fallback followed by Avenir Next, Segoe UI and
+**Display Font:** self-hosted Deep Dive Sans (weight 400–860), with a
+metric-adjusted local Deep Dive Sans Fallback followed by Avenir Next, Segoe UI and
 system-ui. Slow loads keep the local face for the current navigation.
 **Body Font:** Avenir Next with Segoe UI, system-ui, Roboto and Arial
 fallbacks; zero network.

@@ -10,14 +10,12 @@ See `package.json`. All runtime and build dependencies are OSI-licensed; run
 
 ## Fonts
 
-**Mona Sans** (GitHub's Mona Sans Project, SIL Open Font License 1.1, Reserved
-Font Name "Mona") is the one font shipped to a browser, since 0.9 (see
-`docs/adr/0002`). It is self-hosted from `@fontsource-variable/mona-sans`
-5.3.0, unmodified: the variable weight-and-width face in Latin, Latin Extended
-and Vietnamese subsets, each fetched only when a page uses a character in its
-range, from this origin (`font-src 'self'`; nothing is fetched from a third
-party). It sets headings and interface labels; body text and data keep the
-visitor's system fonts (`src/styles/tokens.css`).
+**Deep Dive Sans** is the self-hosted display font for headings and interface
+labels. It is a renamed weight and glyph subset of **Mona Sans** (GitHub's
+Mona Sans Project, Reserved Font Name "Mona"), derived by
+`scripts/subset-font.mjs` from `@fontsource-variable/mona-sans`. The
+[SIL Open Font License 1.1 and original copyright notice](public/licenses/deep-dive-sans.txt)
+are served with the site. Body text and data use system fonts.
 
 The social cards under `/og/` are drawn at build time by
 `src/lib/og-render.ts`, which turns card text into vector outlines with the

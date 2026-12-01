@@ -26,12 +26,13 @@ Two budgets constrained the redesign:
 
 ## Decision
 
-1. **Display face: Mona Sans, instanced weight-variable subset (`wght` 400–860),
-   self-hosted** in `src/assets/fonts/mona-sans-course.woff2` (reproducibly built
+1. **Display face: Deep Dive Sans, an instanced weight-variable subset of Mona Sans (`wght` 400–860),
+   self-hosted** in `src/assets/fonts/deep-dive-sans.woff2` (reproducibly built
    from `@fontsource-variable/mona-sans` by `scripts/subset-font.mjs` covering
-   every EN + pt-BR display/UI glyph plus `kern,liga,tnum`). In 0.24 this
-   replaced the stock two-axis `wdth` file (98,124 B) with a 25,444 B file
-   (-74.1% font transfer on every route, zero `latin-ext`/`vietnamese` rules),
+   every EN + pt-BR display/UI glyph plus `kern,liga,tnum`). The derivative
+   uses a distinct family name and ships the [SIL Open Font License](../../public/licenses/deep-dive-sans.txt).
+   In 0.24 this replaced the stock two-axis `wdth` file (98,124 B) with a
+   25,460 B file (-74.1% font transfer on every route, zero `latin-ext`/`vietnamese` rules),
    paired with regular and bold metric-adjusted local fallbacks. Preloaded
    with `crossorigin`. Body text and data use system stacks. Headings and UI
    labels use `font-display: optional` so a cold slow connection keeps the

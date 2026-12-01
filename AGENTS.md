@@ -580,8 +580,8 @@ Two MathML layout traps, both shipped once and both invisible to every gate:
 `--self-test` injects each defect and requires the gate to fail.
 
 **Layout still depends on the visitor's fonts.** Headings use the self-hosted
-Mona Sans (ADR 0002) but render in the fallback during the swap or if it
-fails, and body text is a system stack: a heading sized for condensed Avenir
+Deep Dive Sans (ADR 0002), with local fallbacks when the font is unavailable
+at first paint. Body text is a system stack: a heading sized for condensed Avenir
 on macOS once overflowed a 320px screen under Linux's wider fallback, and a
 wide-font sweep found 109 such routes. Headings carry `overflow-wrap: break-word`, uppercase display
 titles add `hyphens: auto`, a single-column grid is `minmax(0, 1fr)` rather
