@@ -1284,7 +1284,7 @@ export const TRACK_7_FIGURES = {
    */
   'exec-prefill-decode-turn': {
     lesson: '7.1-what-actually-happens-when-you-hit-send',
-    title: { en: 'Live trace: one request from gateway to streamed tokens', 'pt-br': 'Execução ao vivo: uma requisição do gateway aos tokens em streaming' },
+    title: { en: 'One request from gateway to streamed tokens', 'pt-br': 'Uma requisição do gateway aos tokens em streaming' },
     caption: {
       en: 'Watch why output tokens cost over 10× more than input tokens on the lesson’s illustrative 300-in / 500-out Workers AI request (Aug 2026 pricing: USD 0.45/M in, USD 3.20/M out).',
       'pt-br': 'Veja por que tokens de saída custam mais de 10× mais que entrada na requisição ilustrativa de 300 entrada / 500 saída no Workers AI (preços ago/2026: USD 0,45/M entrada, USD 3,20/M saída).',
@@ -1360,7 +1360,7 @@ export const TRACK_7_FIGURES = {
    */
   'exec-sampling-cut-step': {
     lesson: '7.4-sampling',
-    title: { en: 'Live trace: temperature + top-p on "def fib(n): return …"', 'pt-br': 'Execução ao vivo: temperature + top-p em "def fib(n): return …"' },
+    title: { en: 'Temperature + top-p on "def fib(n): return …"', 'pt-br': 'Temperature + top-p em "def fib(n): return …"' },
     caption: {
       en: 'Exact arithmetic from this lesson’s sampling lab (illustrative 6-token shortlist) under Qwen’s instruct preset (T = 0.7, top-p = 0.80, top-k = 20).',
       'pt-br': 'Aritmética exata do laboratório de amostragem desta aula (lista ilustrativa de 6 tokens) no preset instruct do Qwen (T = 0,7, top-p = 0,80, top-k = 20).',

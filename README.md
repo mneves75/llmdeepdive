@@ -107,7 +107,7 @@ site deliberately does not use, are in `AGENTS.md` under **Search metadata**.
 ## Current scale
 
 478 lessons live (239 English, 239 Portuguese) across 35 tracks in three parts,
-with 251 zero-JS animated figures (238 of 239 lessons) and full parity enforced
+with 272 zero-JS animated figures (238 of 239 lessons) and full parity enforced
 by the build. Part one, tracks 0–13, is how a model
 works. Tracks 0–7 carry the model from first principles
 to efficient inference; track 8 covers the serving stacks that run it (PyTorch,
@@ -119,7 +119,7 @@ reference system) and the JEPA family of world models (I-JEPA, V-JEPA 2 and
 2.1, VL-JEPA), read from the papers themselves.
 
 Tracks 11–13 are hands-on: the Mac Studio
-Ultra with MLX, mlx-lm and MLX serving (`mlx_lm.server`, mlx-serve, TensorFold); NVIDIA's
+Ultra with MLX, mlx-lm and MLX serving (`mlx_lm.server`, mlx-serve, TensorFold, oMLX); NVIDIA's
 DGX Spark and DGX Station with the CUDA programming model and stack; and
 llama.cpp in depth (ggml backends, making a GGUF, `llama-server`, `llama-bench`,
 speculative decoding and RPC). Every command was run against a pinned release
@@ -178,6 +178,18 @@ speculative decoding verified against `--no-drafts`, retained prefix caching and
 deterministic context compaction (`--compact-at`), paired two-Mac Thunderbolt 5
 and MCDMA serving (`--speed-up`), and admission/loop guards (`--thinking-budget`,
 `--loop-guard`).
+
+Lesson 11.4 (with cross-references in lessons 7.5 and 8.9) adds
+[oMLX](https://github.com/jundot/omlx/releases/tag/v0.8.5) (`v0.8.5`, Apache-2.0,
+carrying the `v0.8.5rc1` updates plus Qwen4 MoE), a menu-bar and CLI Apple Silicon
+inference server combining native MLX continuous batching and two-tier RAM + SSD
+prefix caching with an experimental day-0 Hugging Face Transformers engine on
+[PyTorch 2.15.0](https://github.com/pytorch/pytorch/releases/tag/v2.15.0) MPS
+(`Settings > Integrations > Transformers`), M5 Ultra MLX speculative decode
+speedups across Qwen3.6, Qwen3.8-27B, DeepSeek V4.1 Flash, and GLM-5.3-Flash,
+direct FP4/FP8 loading for ERNIE 5.5 Flash Preview, and in-place 8-bit `affine8`
+KV cache quantization for Inkling 2 (`41.4 GB` vs `57.1 GB` across four ~245K
+sessions on a 64 GB M5 Pro).
 
 Lesson 11.6 (with cross-references in lessons 7.5, 9.6, 9.9, and 11.5) adds the
 MIT-licensed [ANEMLL Forge TP2](https://github.com/Anemll/anemll-forge/blob/1f6005666a5e2a7b0e147d9613431319aa2edb08/docs/papers/tp2-two-mac/paper.md)

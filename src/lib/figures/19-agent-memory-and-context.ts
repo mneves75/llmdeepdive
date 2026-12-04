@@ -295,7 +295,7 @@ export const TRACK_19_FIGURES = {
    */
   'exec-context-compaction': {
     lesson: '19.3-token-budgets-and-compression',
-    title: { en: 'Live trace: compacting a 50-turn session under a hard budget', 'pt-br': 'Execução ao vivo: compactando uma sessão de 50 turnos sob teto rígido' },
+    title: { en: 'Compacting a 50-turn session under a hard budget', 'pt-br': 'Compactando uma sessão de 50 turnos sob teto rígido' },
     caption: {
       en: 'Follow how a bounded agent prevents silent overflow: keep the static system prompt and recent turns intact, roll older turns into a structured fact ledger, and verify zero lost constraints.',
       'pt-br': 'Veja como um agente limitado evita estouro silencioso: mantém o system prompt estático e os turnos recentes intactos, consolida turnos antigos num registro estruturado e verifica que nenhuma restrição sumiu.',

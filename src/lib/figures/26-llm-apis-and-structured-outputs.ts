@@ -279,7 +279,7 @@ export const TRACK_26_FIGURES = {
    */
   'exec-stateless-http-replay': {
     lesson: '26.1-stateless-apis-and-conversation-state',
-    title: { en: 'Live trace: stateless HTTP replay across three chat turns', 'pt-br': 'Execução ao vivo: replay HTTP stateless ao longo de três turnos' },
+    title: { en: 'Stateless HTTP replay across three chat turns', 'pt-br': 'Replay HTTP stateless ao longo de três turnos' },
     caption: {
       en: 'Follow this lesson’s exact worked budget (400-token system prompt, 100-token user messages, 200-token replies): bounding history controls quadratic raw token growth, while keeping the prefix stable controls provider prefix-cache reuse.',
       'pt-br': 'Acompanhe o orçamento exato desta aula (system prompt de 400 tokens, mensagens de 100 tokens, respostas de 200 tokens): limitar o histórico contém o crescimento quadrático de tokens brutos, enquanto manter o prefixo estável preserva o cache de prefixo.',
@@ -354,7 +354,7 @@ export const TRACK_26_FIGURES = {
    */
   'exec-constrained-json-mask': {
     lesson: '26.3-structured-outputs-and-constrained-decoding',
-    title: { en: 'Live trace: constrained decoding masking invalid JSON tokens', 'pt-br': 'Execução ao vivo: decodificação restrita mascarando tokens JSON inválidos' },
+    title: { en: 'Constrained decoding masking invalid JSON tokens', 'pt-br': 'Decodificação restrita mascarando tokens JSON inválidos' },
     caption: {
       en: 'Instead of hoping prompt instructions yield valid JSON, a finite-state machine masks every grammar-illegal token logit to −∞ at each decode step before softmax and sampling.',
       'pt-br': 'Em vez de torcer para o prompt produzir JSON válido, uma máquina de estados finitos mascara o logit de cada token ilegal para −∞ em cada passo antes do softmax e da amostragem.',

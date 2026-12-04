@@ -54,7 +54,31 @@ citations:
     authors: "Ash Hart e contribuidores"
     year: 2026
     url: "https://github.com/ashhart/TensorFold/blob/v1.2.1/README.md"
-updated: "2026-11-29"
+  - title: "Notas da release oMLX v0.8.5 (Transformers em PyTorch MPS, ganhos de decode no M5 Ultra, ERNIE 5.5 Flash Preview, KV em 8 bits no Inkling 2)"
+    authors: "Jun Kim e contribuidores"
+    year: 2026
+    url: "https://github.com/jundot/omlx/releases/tag/v0.8.5"
+  - title: "oMLX PR #5844: motor experimental Transformers em PyTorch MPS"
+    authors: "Jun Kim e contribuidores"
+    year: 2026
+    url: "https://github.com/jundot/omlx/pull/5844"
+  - title: "oMLX PR #5755: KV cache affine de 8 bits no Inkling 2 com decode e verificação sobre os códigos"
+    authors: "Avi Fenesh e contribuidores"
+    year: 2026
+    url: "https://github.com/jundot/omlx/pull/5755"
+  - title: "Especificação do KV cache affine8 no oMLX v0.8.5"
+    authors: "Jun Kim e contribuidores"
+    year: 2026
+    url: "https://github.com/jundot/omlx/blob/v0.8.5/docs/affine8.md"
+  - title: "oMLX PR #5779: ContextCopy e janela de verificação mais larga no DeepSeek V4.1"
+    authors: "Contribuidores do oMLX"
+    year: 2026
+    url: "https://github.com/jundot/omlx/pull/5779"
+  - title: "Notas da release PyTorch v2.15.0 (FP8 em MPS, caminho rápido grouped_mm no decode, torch.mps.Stream)"
+    authors: "Contribuidores do PyTorch"
+    year: 2026
+    url: "https://github.com/pytorch/pytorch/releases/tag/v2.15.0"
+updated: "2026-12-04"
 ---
 
 Um Mac Studio em cima da mesa é um ótimo **servidor de inferência** — um programa em segundo plano que mantém um modelo carregado na memória e responde a pedidos pela rede — para uma equipe, e dois programas o transformam em um. O `mlx_lm.server` vem com o mlx-lm, do projeto ml-explore da Apple. O `mlx-serve` é um projeto separado de David Dalcu, escrito na linguagem de programação Zig e fixado aqui na v26.10.1. Um projeto sem relação, raspoli/mlx-serve, tem o mesmo nome; então confira o dono antes de baixar. Os dois falam uma **API** (*application programming interface*, um conjunto estruturado de endereços web e formatos de mensagem que programas usam para conversar entre si) no estilo OpenAI: implementam parte dos **endpoints** (caminhos de URL específicos do servidor) e parâmetros de completion de texto da OpenAI, de modo que um código cliente escrito para eles pode apontar para o seu Mac. Diferem em três pontos: o que agrupam em batch, o que guardam em cache e quem consegue alcançá-los por padrão.
@@ -120,6 +144,17 @@ Dois detalhes importam quando você o compara com o `mlx_lm.server` e o `mlx-ser
 - **Speculative decoding sob concorrência.** Onde o `mlx_lm.server` 0.32.0 cai para batch 1 sempre que um modelo de rascunho é carregado, o TensorFold roda `z-lab/Qwen3.8-27B-DFlash2` em até 128 streams concorrentes nas rodadas de pista compartilhada do Qwen3.8-27B no Metal (`--parallel N` define o número de pistas de decode concorrentes) e verifica cada token aceito contra `--no-drafts` (`"draft": false` por pedido).
 - **Reaproveitamento de prompt e guardas de admissão.** Ele retém o KV de prefixo e o estado recorrente entre turnos (`cached_tokens` em `usage.prompt_tokens_details`), compacta históricos longos quando `--compact-at` e `--compact-memory` estão definidos e limita agentes desgovernados com `--max-inflight` (que limita os pedidos admitidos simultaneamente no servidor, separado de `--parallel`), `--thinking-budget` e `--loop-guard`.
 
+## O oMLX v0.8.5: Transformers no dia 0 em PyTorch MPS, cache em SSD e KV em 8 bits
+
+O **oMLX** (`jundot/omlx`, Apache-2.0, fixado aqui na `v0.8.5`, reunindo os recursos estreados na `v0.8.5rc1` e promovidos para a release estável `v0.8.5`) é um servidor de inferência para Apple Silicon gerenciado pela barra de menus e por linha de comando, construído em torno de continuous batching e de um **cache em SSD** de duas camadas (persistindo KV caches de prefixos já calculados no disco de estado sólido quando ultrapassam a RAM quente, para que agentes de código mantenham acertos de prefixo entre turnos e trocas de modelo). Quatro escolhas de sistemas na `v0.8.5` mostram como um servidor local no Mac resolve gargalos que os servidores mais simples acima deixam em aberto, com as medições publicadas separadas por máquina na figura abaixo:
+
+- **Hugging Face Transformers no dia 0 em PyTorch 2.15 MPS.** Normalmente, uma arquitetura recém-lançada precisa esperar um port para MLX e uma conversão quantizada antes de rodar num servidor Apple Silicon. O oMLX adiciona um motor experimental Transformers (PR `#5844`) que executa o código oficial do `transformers` (`5.25`) em **PyTorch MPS** (*Metal Performance Shaders*, o backend de GPU do PyTorch no Apple Silicon) dentro do mesmo servidor, ao lado dos modelos MLX. Você liga o motor em `Settings > Integrations > Transformers` — onde o aplicativo baixa um runtime fixado de PyTorch `2.15.0` fora do DMG — e escolhe `Transformers` por modelo em `Model Settings > Advanced`. Ele carrega os pesos oficiais da release direto (em geral BF16, sem conversão para MLX) e atende chat, entrada de imagem, **embeddings** (vetores densos para busca), **rerank** (reordenação de trechos recuperados por relevância) e o cache compartilhado de prefixo em RAM + SSD por meio de um adaptador protegido por um **canário de restauração** (*restore canary*, uma checagem na carga que recusa o modelo a menos que um cache restaurado coincida bit a bit).
+- **Por que o PyTorch 2.15 MPS torna o fallback utilizável — e onde o MLX nativo continua vencendo.** O PyTorch `2.15.0` (que exige macOS 15.0 Sequoia ou mais recente) moveu operações críticas do MPS para kernels Metal dedicados: `grouped_mm` nativo com caminho rápido de decode para modelos Mixture-of-Experts, tensores `float8_e4m3fn` com `_scaled_mm`, decode linear denso de linha única e softmax mais rápidos e APIs públicas `torch.mps.Stream`. Ainda assim, o fallback troca throughput por suporte imediato no dia 0: a validação em BF16 do PR `#5844` num **M3 Ultra de 512 GB** opera em batch 1, decodifica modelos de 4B a cerca de **0,58–0,63×** do motor MLX nativo do oMLX (quadro 1 abaixo, `0,92–0,94×` do `generate()` puro do Transformers), não oferece saídas estruturadas, `thinking_budget` nem `logprobs`, e recusa Mamba1 e DeepSeek V4.
+- **Decode MLX mais rápido no M5 Ultra e carga direta em FP4/FP8.** No caminho MLX nativo no **M5 Ultra**, otimizações separadas atacam cargas distintas (quadro 2 abaixo): um sampler fundido entre pedidos e menos passagens de verificação no M5 aceleram execuções de código em Qwen3.6 e Qwen3.8-27B, o **`ContextCopy`** com janela de verificação mais larga (`#5779`) acelera reescritas greedy de arquivo no DeepSeek V4.1 Flash quando a saída copia trechos do prompt, e execuções de 4 pedidos simultâneos no GLM-5.3-Flash também decodificam mais rápido com MTP ligado. Na mesma release, o **ERNIE 5.5 Flash Preview** roda direto das releases oficiais FP4 e FP8 da Baidu com Lightning MTP na cabeça de rascunho embutida (exigindo `Trust Remote Code` porque seu chat template vem como código Python no repositório), ao lado do suporte a Qwen4 MoE na `v0.8.5` estável.
+- **KV cache `affine8` de 8 bits no lugar sob concorrência.** Enquanto o `mlx_lm.server` 0.32.0 cai para batch 1 assim que `--kv-bits` é ativado, o oMLX `v0.8.5` (PR `#5755`) guarda o KV cache de atenção completa do Inkling 2 no formato **`affine8`** (inteiros de 8 bits com uma escala `float32` por vetor de token e cabeça, escolhido em Model Settings) e executa tanto o decode quanto a verificação especulativa em batch direto sobre esses códigos, sem copiar de volta para BF16. O quadro 3 abaixo compara a linha de base em BF16 contra `affine8` no ensaio do PR `#5755` num **M5 Pro de 64 GB** com quatro sessões simultâneas de ~245K (`Inkling-2-Mini-oQ4e-mtp`), mostrando como ficar abaixo do **hard watermark** (o teto de memória acima do qual o servidor aborta pedidos) permite concluir todas as sessões ao custo de uma leitura fria de prefill ligeiramente mais lenta enquanto os blocos são desquantizados.
+
+<Figure id="t11-omlx-dual-engine" />
+
 ## Como cronometrar dois servidores no mesmo relógio
 
 O **tempo até o primeiro token** é a espera entre enviar um pedido e receber o primeiro pedaço de texto da resposta. É tentador comparar dois servidores por um número desses vindo de dois relógios diferentes, por exemplo o `timings` do próprio mlx-serve contra um cronômetro no cliente para o outro servidor. Use um só relógio para os dois: o do cliente.
@@ -180,7 +215,7 @@ Rode `python ttft.py http://127.0.0.1:8080 "Write two sentences about harbors."`
 Não cite números de outro Mac nem de outro modelo.
 
 :::warning
-Nenhum dos dois servidores é um serviço de internet endurecido. O `mlx_lm.server` documenta que implementa apenas verificações básicas de segurança. Ele não tem **autenticação** (nenhuma verificação de quem chama, como chave de API ou senha). O `--allowed-origins`, a lista de sites cujos scripts o navegador deixa ler as respostas do servidor (uma regra de navegador chamada CORS, não autenticação: não barra nada que não seja um navegador), vem como `*` por padrão, o que quer dizer qualquer site. E o campo `model` de um pedido pode nomear outro modelo para o servidor carregar. O mlx-serve usa `0.0.0.0` por padrão, o que quer dizer todas as redes em que o Mac está, no texto de ajuda e no `main.zig`, embora o seu `SECURITY.md` diga que 127.0.0.1 é o padrão. O `--api-key` dele isenta o loopback, a menos que você acrescente `--api-key-strict`, e o `--lan-share` anuncia modelos por Bonjour, a descoberta de rede local da Apple. Passe sempre `--host 127.0.0.1` e ponha um **proxy** de verdade (um servidor intermediário que verifica quem chama antes de encaminhar o tráfego), com autenticação, na frente de qualquer coisa compartilhada.
+Nenhum desses servidores locais para Mac é um serviço de internet endurecido. O `mlx_lm.server` documenta que implementa apenas verificações básicas de segurança. Ele não tem **autenticação** (nenhuma verificação de quem chama, como chave de API ou senha). O `--allowed-origins`, a lista de sites cujos scripts o navegador deixa ler as respostas do servidor (uma regra de navegador chamada CORS, não autenticação: não barra nada que não seja um navegador), vem como `*` por padrão, o que quer dizer qualquer site. E o campo `model` de um pedido pode nomear outro modelo para o servidor carregar. O mlx-serve usa `0.0.0.0` por padrão, o que quer dizer todas as redes em que o Mac está, no texto de ajuda e no `main.zig`, embora o seu `SECURITY.md` diga que 127.0.0.1 é o padrão. O `--api-key` dele isenta o loopback, a menos que você acrescente `--api-key-strict`, e o `--lan-share` anuncia modelos por Bonjour, a descoberta de rede local da Apple. Da mesma forma, ligar `Trust Remote Code` no oMLX (exigido por repositórios que embarcam código próprio de tokenizador ou chat template, como ERNIE 5.5 Flash Preview ou Qwen4) executa código Python de terceiros vindo daquele repositório, então fixe e audite a revisão antes de habilitar. Faça sempre o bind dos servidores locais em `127.0.0.1` e ponha um **proxy** de verdade (um servidor intermediário que verifica quem chama antes de encaminhar o tráfego), com autenticação, na frente de qualquer coisa compartilhada.
 :::
 
 :::caveat

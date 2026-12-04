@@ -352,7 +352,7 @@ export const TRACK_28_FIGURES = {
    */
   'exec-rag-context-assembly': {
     lesson: '28.2-baseline-rag-and-context-assembly',
-    title: { en: 'Live trace: assembling a grounded RAG prompt window', 'pt-br': 'Execução ao vivo: montando uma janela RAG ancorada em evidências' },
+    title: { en: 'Assembling a grounded RAG prompt window', 'pt-br': 'Montando uma janela RAG ancorada em evidências' },
     caption: {
       en: 'See how raw top-k chunks become a clean, cache-friendly prompt: enforce a strict token budget, deduplicate overlapping hits, place top evidence at the edges, and tag every source ID.',
       'pt-br': 'Veja como trechos brutos top-k viram um prompt limpo e amigo de cache: aplica orçamento fixo de tokens, remove sobreposições, coloca a melhor evidência nas bordas e etiqueta cada fonte.',

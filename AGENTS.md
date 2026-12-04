@@ -580,8 +580,8 @@ Two MathML layout traps, both shipped once and both invisible to every gate:
 `--self-test` injects each defect and requires the gate to fail.
 
 **Layout still depends on the visitor's fonts.** Headings use the self-hosted
-Mona Sans (ADR 0002) but render in the fallback during the swap or if it
-fails, and body text is a system stack: a heading sized for condensed Avenir
+Deep Dive Sans (ADR 0002), with local fallbacks when the font is unavailable
+at first paint. Body text is a system stack: a heading sized for condensed Avenir
 on macOS once overflowed a 320px screen under Linux's wider fallback, and a
 wide-font sweep found 109 such routes. Headings carry `overflow-wrap: break-word`, uppercase display
 titles add `hyphens: auto`, a single-column grid is `minmax(0, 1fr)` rather
@@ -739,7 +739,7 @@ that keep the lessons true:
 ## External systems reference
 
 The published corpus is tracks 0–34 (239 lessons per locale across three parts,
-with 251 zero-JS animated figures styled from `src/styles/figure.css`); documentation
+with 272 zero-JS animated figures styled from `src/styles/figure.css`); documentation
 must describe that shipped scope exactly. Part 3 (tracks 26–34, AI engineering
 in production) keeps its derived math for tracks 26–33 in `src/lib/engineering-math.ts`, pinned
 against both locales and the two Part 3 labs (`rag-eval`, `ai-system-budget`) by
@@ -753,7 +753,7 @@ and `tests/sampling-math.test.mjs`; the Part 3 plan and frozen inventory live in
 `docs/plans/ai-engineering-roadmap/`. Tracks 7 and 11–13 (Inference and
 Efficiency, Mac Studio Ultra and MLX, DGX and CUDA, llama.cpp in depth) pin
 their software: MLX `v0.32.3`, mlx-lm `v0.32.0`, ddalcu/mlx-serve `v26.10.1`,
-ashhart/TensorFold `v1.2.1` and llama.cpp `b11380`. Re-read
+ashhart/TensorFold `v1.2.1`, jundot/omlx `v0.8.5`, PyTorch `v2.15.0`, and llama.cpp `b11380`. Re-read
 a flag at the pinned tag before changing it, and move the pin in every lesson
 of the track at once (`tests/content-pins.test.mjs` fails a track that cites
 two revisions of one repository). Lesson 11.1 owns the M5 Ultra bandwidth
@@ -803,6 +803,16 @@ Always keep Forge C1 (quantized coding-adapter-merged Qwen3.8-27B on two
 separate from unmerged base Qwen3.8-27B, M5 Ultra estimates, and TensorFold
 benchmarks, and keep the 27 Nov matched run separate from the 28 Nov served
 build and draft-placement study.
+
+The dual-engine Apple Silicon serving reference is
+[oMLX](https://github.com/jundot/omlx/releases/tag/v0.8.5) (`Apache-2.0`, pinned
+at `jundot/omlx@v0.8.5` alongside `pytorch/pytorch@v2.15.0`, enforced globally
+by `tests/content-pins.test.mjs`). Lesson 11.4 owns the bilingual walkthrough
+(with cross-references in lessons 7.5 and 8.9) and `OMLX_BENCHMARKS` in
+`src/lib/model-facts.ts` owns its verified numbers, driving figure
+`t11-omlx-dual-engine`. Keep the three hardware regimes separate: M3 Ultra 512 GB
+BF16 batch-1 MPS comparison (`#5844`), M5 Ultra MLX speculative decode gains,
+and 64 GB M5 Pro Inkling 2 `affine8` KV-cache memory measurements (`#5755`).
 
 ## Docs
 

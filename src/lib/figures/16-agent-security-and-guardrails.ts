@@ -293,7 +293,7 @@ export const TRACK_16_FIGURES = {
    */
   'exec-injection-defense-step': {
     lesson: '16.2-indirect-prompt-injection',
-    title: { en: 'Live trace: blocking an indirect prompt injection at the gate', 'pt-br': 'Execução ao vivo: barrando prompt injection indireto no portão' },
+    title: { en: 'Blocking an indirect prompt injection at the gate', 'pt-br': 'Barrando prompt injection indireto no portão' },
     caption: {
       en: 'Untrusted retrieved text shares the same token stream as instructions; deterministic runtime policy checks on data the attacker cannot write are what stop unauthorized side effects.',
       'pt-br': 'Texto recuperado não confiável divide o mesmo fluxo de tokens das instruções; checagens determinísticas de política sobre dados que o atacante não controla é que barram efeitos colaterais.',

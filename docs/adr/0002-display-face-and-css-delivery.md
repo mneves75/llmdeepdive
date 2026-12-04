@@ -26,17 +26,18 @@ Two budgets constrained the redesign:
 
 ## Decision
 
-1. **Display face: Mona Sans, instanced weight-variable subset (`wght` 400–860),
-   self-hosted** in `src/assets/fonts/mona-sans-course.woff2` (reproducibly built
+1. **Display face: Deep Dive Sans, an instanced weight-variable subset of Mona Sans (`wght` 400–860),
+   self-hosted** in `src/assets/fonts/deep-dive-sans.woff2` (reproducibly built
    from `@fontsource-variable/mona-sans` by `scripts/subset-font.mjs` covering
-   every EN + pt-BR display/UI glyph plus `kern,liga,tnum`). In 0.24 this
-   replaced the stock two-axis `wdth` file (98,124 B) with a 25,444 B file
-   (-74.1% font transfer on every route, zero `latin-ext`/`vietnamese` rules),
-   paired with a metric-matched `'Mona Sans Fallback'` (`size-adjust: 101.18%`,
-   `ascent-override: 107.73%`, `descent-override: 31.63%`) to eliminate
-   font-swap layout shift. Preloaded with `crossorigin`. Body text and data keep
-   **system stacks**: long reading stays zero-network, and only headings and
-   interface labels wait on the face (`font-display: swap`). Same origin, so
+   every EN + pt-BR display/UI glyph plus `kern,liga,tnum`). The derivative
+   uses a distinct family name and ships the [SIL Open Font License](../../public/licenses/deep-dive-sans.txt).
+   In 0.24 this replaced the stock two-axis `wdth` file (98,124 B) with a
+   25,460 B file (-74.1% font transfer on every route, zero `latin-ext`/`vietnamese` rules),
+   paired with regular and bold metric-adjusted local fallbacks. Preloaded
+   with `crossorigin`. Body text and data use system stacks. Headings and UI
+   labels use `font-display: optional` so a cold slow connection keeps the
+   fallback after first paint. The preloaded face can render when available
+   before the first paint of a later navigation. Same origin, so
    `font-src 'self'` already covers it and nothing reaches a third party.
 2. **Social cards use the static Mona Sans cuts** (`@fontsource/mona-sans`
    woff — satori does not read woff2), with Roboto's math subset kept for √ and
@@ -60,7 +61,7 @@ render-blocking CSS, under the unchanged 72 KB budget.
 
 ## Consequences
 
-- The fallback face still renders during the swap and if the font fails, so
+- The fallback face renders when the font arrives late or fails, so
   `render:check`'s wide-font sweep (Verdana / DejaVu Sans forced) stays.
 - A future inline `<style>` or `<script>` is a reviewed change:
   `tests/rendered-html.test.mjs` pins 2 scripts and 1 style.

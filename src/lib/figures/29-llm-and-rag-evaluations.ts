@@ -347,7 +347,7 @@ export const TRACK_29_FIGURES = {
    */
   'exec-judge-calibration-run': {
     lesson: '29.3-llm-as-a-judge-and-calibration',
-    title: { en: 'Live trace: calibrating an LLM judge before trusting it in CI', 'pt-br': 'Execução ao vivo: calibrando um juiz LLM antes de usá-lo no CI' },
+    title: { en: 'Calibrating an LLM judge before trusting it in CI', 'pt-br': 'Calibrando um juiz LLM antes de usá-lo no CI' },
     caption: {
       en: 'An uncalibrated judge can score high raw agreement simply by approving almost everything; calibration checks chance-corrected agreement (Cohen’s kappa), order swaps, and a held-out test set.',
       'pt-br': 'Um juiz sem calibração pode exibir alta concordância bruta apenas aprovando quase tudo; a calibração checa concordância corrigida pelo acaso (kappa de Cohen), troca de ordem e conjunto reservado.',

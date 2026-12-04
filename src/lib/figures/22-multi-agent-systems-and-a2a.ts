@@ -378,7 +378,7 @@ export const TRACK_22_FIGURES = {
    */
   'exec-typed-agent-handoff': {
     lesson: '22.2-typed-handoffs',
-    title: { en: 'Live trace: one controller-verified typed handoff', 'pt-br': 'Execução ao vivo: uma passagem tipada verificada pelo controlador' },
+    title: { en: 'One controller-verified typed handoff', 'pt-br': 'Uma passagem tipada verificada pelo controlador' },
     caption: {
       en: 'Specialist agents exchange bounded, schema-checked records — never raw transcripts — while the controller stamps sender identity and verifies cited evidence before routing.',
       'pt-br': 'Agentes especialistas trocam registros tipados e delimitados — nunca transcrições brutas — enquanto o controlador carimba a identidade do remetente e verifica as evidências citadas antes de rotear.',

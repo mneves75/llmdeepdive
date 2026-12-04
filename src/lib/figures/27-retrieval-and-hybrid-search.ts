@@ -216,7 +216,7 @@ export const TRACK_27_FIGURES = {
    */
   'exec-hybrid-rrf-fusion': {
     lesson: '27.5-bm25-hybrid-search-and-rrf',
-    title: { en: 'Live trace: hybrid retrieval + Reciprocal Rank Fusion (k = 60)', 'pt-br': 'Execução ao vivo: busca híbrida + Reciprocal Rank Fusion (k = 60)' },
+    title: { en: 'Hybrid retrieval + Reciprocal Rank Fusion (k = 60)', 'pt-br': 'Busca híbrida + Reciprocal Rank Fusion (k = 60)' },
     caption: {
       en: 'Watch why Doc B (ranked #3 dense and #2 lexical) overtakes Doc A (#1 dense, #40 lexical) when RRF fuses ranks without fragile raw-score normalization.',
       'pt-br': 'Veja por que o Doc B (#3 denso e #2 lexical) ultrapassa o Doc A (#1 denso, #40 lexical) quando o RRF funde posições sem depender da normalização frágil de notas brutas.',

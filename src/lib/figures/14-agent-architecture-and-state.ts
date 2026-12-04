@@ -289,7 +289,7 @@ export const TRACK_14_FIGURES = {
    */
   'exec-agent-triage-modes': {
     lesson: '14.1-when-a-workflow-needs-an-agent',
-    title: { en: 'Live trace: parser vs one-shot LLM vs bounded agent', 'pt-br': 'Execução ao vivo: parser vs chamada única de LLM vs agente limitado' },
+    title: { en: 'Parser vs one-shot LLM vs bounded agent', 'pt-br': 'Parser vs chamada única de LLM vs agente limitado' },
     caption: {
       en: 'Pick the simplest execution mode that handles the input’s variability, then prove success by checking the recorded purchase record — never by trusting the model’s own reply.',
       'pt-br': 'Escolha o modo de execução mais simples que cobre a variabilidade da entrada e comprove sucesso checando o registro gravado — nunca confiando só na resposta do modelo.',
