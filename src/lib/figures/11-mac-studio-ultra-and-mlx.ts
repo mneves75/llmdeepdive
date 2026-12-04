@@ -438,8 +438,8 @@ export const TRACK_11_FIGURES = {
       {
         label: { en: 'M5 Ultra MLX decode gains', 'pt-br': 'Ganhos de decode MLX no M5 Ultra' },
         caption: {
-          en: `Distinct mechanisms lift M5 Ultra MLX decode: a fused sampler and fewer M5 verification passes speed up Qwen3.6 and Qwen3.8-27B (temp 1.0, top_p 0.95, top_k 20, 1,024 tokens, mean of 2 runs); ContextCopy with a wider verification window lifts greedy DeepSeek V4.1 file rewrites (#5779); and batched MTP gains lift 4-request GLM-5.3-Flash (temp 1.0).`,
-          'pt-br': `Mecanismos distintos aceleram o decode MLX no M5 Ultra: um sampler fundido e menos passagens de verificação no M5 aceleram Qwen3.6 e Qwen3.8-27B (temp 1,0, top_p 0,95, top_k 20, 1.024 tokens, média de 2 execuções); ContextCopy com janela de verificação mais larga acelera reescritas greedy no DeepSeek V4.1 (#5779); e ganhos de MTP em lote aceleram GLM-5.3-Flash com 4 pedidos (temp 1,0).`,
+          en: `Distinct workloads speed up on M5 Ultra MLX: a fused sampler and fewer M5 verification passes accelerate Qwen3.6 and Qwen3.8-27B (temp 1.0, top_p 0.95, top_k 20, 1,024 tokens, mean of 2 runs); ContextCopy with a wider verification window lifts greedy DeepSeek V4.1 file rewrites (#5779); and GLM-5.3-Flash improves across 4 concurrent requests with MTP enabled (temp 1.0).`,
+          'pt-br': `Cargas distintas aceleram no MLX em M5 Ultra: um sampler fundido e menos passagens de verificação no M5 aceleram Qwen3.6 e Qwen3.8-27B (temp 1,0, top_p 0,95, top_k 20, 1.024 tokens, média de 2 execuções); ContextCopy com janela de verificação mais larga acelera reescritas greedy no DeepSeek V4.1 (#5779); e GLM-5.3-Flash acelera com 4 pedidos simultâneos com MTP ligado (temp 1,0).`,
         },
         body: {
           kind: 'trace',
