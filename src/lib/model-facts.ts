@@ -728,3 +728,53 @@ export const ANEMLL_TP2 = {
     medianKlDivergence: 0.00003,
   },
 } as const
+
+/**
+ * Published oMLX v0.8.5 release measurements (`jundot/omlx@v0.8.5`, Apache-2.0,
+ * commit `318f6c65e1ba74772233e67b0c0e1b094f5ba96c`, published 2026-12-04;
+ * Transformers engine and benchmark tables debuted in `v0.8.5rc1` on 2026-12-03
+ * and promoted unchanged into stable `v0.8.5` alongside Qwen4 MoE support).
+ *
+ * Keep hardware, sampler settings, and scope boundaries attached wherever these
+ * numbers appear:
+ * - M5 Ultra coding rows: temperature 1.0, top_p 0.95, top_k 20, 1,024 output
+ *   tokens, mean of 2 runs (fused sampler + fewer M5 verify passes).
+ * - DeepSeek V4.1 Flash file-rewrite row: greedy, MTP on, M5 Ultra; GLM-5.3-Flash
+ *   4-request row: temperature 1.0, MTP on, M5 Ultra.
+ * - Transformers engine on PyTorch 2.15.0 MPS (`#5844`): validated on M3 Ultra
+ *   512 GB, batch size 1, 8K prompt, 128 new tokens, BF16, mean of 2 runs.
+ * - Inkling 2 `affine8` KV cache (`#5755`): `Inkling-2-Mini-oQ4e-mtp` on a
+ *   64 GB M5 Pro (macOS 27, MLX 0.32.5, `iogpu.wired_limit_mb` 59 GiB), four
+ *   concurrent ~245K-token sessions.
+ */
+export const OMLX_BENCHMARKS = {
+  repo: 'jundot/omlx',
+  tag: 'v0.8.5',
+  debutPreRelease: 'v0.8.5rc1',
+  pytorchTag: 'v2.15.0',
+  transformersVersion: '5.25',
+  m5UltraDecode: [
+    { model: 'Qwen3.6-35B-A3B oQ4 + DFlash', workloadEn: 'Coding (temp 1.0)', workloadPt: 'Código (temp 1,0)', beforeTokS: 282.0, afterTokS: 337.2, deltaPct: 20 },
+    { model: 'Qwen3.6-35B-A3B oQ4 + MTP', workloadEn: 'Coding (temp 1.0)', workloadPt: 'Código (temp 1,0)', beforeTokS: 327.4, afterTokS: 383.7, deltaPct: 17 },
+    { model: 'Qwen3.8-27B oQ4e + MTP', workloadEn: 'Coding (temp 1.0)', workloadPt: 'Código (temp 1,0)', beforeTokS: 144.1, afterTokS: 163.2, deltaPct: 13 },
+    { model: 'DeepSeek V4.1 Flash oQ2e', workloadEn: 'Rewriting 376-line file (greedy)', workloadPt: 'Reescrevendo arquivo de 376 linhas (greedy)', beforeTokS: 190.6, afterTokS: 278.9, deltaPct: 46 },
+    { model: 'GLM-5.3-Flash oQ5e', workloadEn: '4 concurrent requests (temp 1.0)', workloadPt: '4 pedidos simultâneos (temp 1,0)', beforeTokS: 52.03, afterTokS: 65.41, deltaPct: 26 },
+  ] as const,
+  transformersMpsM3Ultra: {
+    qwen34bMlxDecodeTokS: 61.4,
+    qwen34bOmlxTransformersDecodeTokS: 38.5,
+    qwen34bPlainGenerateDecodeTokS: 41.1,
+    qwen354bMlxDecodeTokS: 66.4,
+    qwen354bOmlxTransformersDecodeTokS: 38.3,
+    qwen354bPlainGenerateDecodeTokS: 41.5,
+  },
+  inkling2KvAffine8M5Pro64Gb: {
+    sessions: 4,
+    contextTokensApprox: 245000,
+    beforePeakGb: 57.1,
+    afterPeakGb: 41.4,
+    reductionPct: 28,
+    beforeFailedRequests: 4,
+    afterFailedRequests: 0,
+  },
+} as const

@@ -4,7 +4,7 @@
  * One file per track, matching the disjoint-directory rule content lanes already
  * follow: a single large registry would collide on every concurrent lane.
  */
-import { ANEMLL_TP2, QWEN } from '~/lib/model-facts'
+import { ANEMLL_TP2, OMLX_BENCHMARKS, QWEN } from '~/lib/model-facts'
 import type { Figure } from './types'
 
 /**
@@ -96,6 +96,14 @@ const tp2Decode2to64TwoMin = Math.min(...tp2Decode2to64.map((row) => row.twoMacT
 const tp2Decode2to64TwoMax = Math.max(...tp2Decode2to64.map((row) => row.twoMacTokS))
 const tp2Decode2to64MinSpeedup = Math.min(...tp2Decode2to64.map((row) => row.weightedSpeedup))
 const tp2Decode2to64MaxSpeedup = Math.max(...tp2Decode2to64.map((row) => row.weightedSpeedup))
+
+const omlxQwen36Dflash = OMLX_BENCHMARKS.m5UltraDecode[0]
+const omlxQwen36Mtp = OMLX_BENCHMARKS.m5UltraDecode[1]
+const omlxQwen38Mtp = OMLX_BENCHMARKS.m5UltraDecode[2]
+const omlxDeepSeekRewrite = OMLX_BENCHMARKS.m5UltraDecode[3]
+const omlxGlm4Req = OMLX_BENCHMARKS.m5UltraDecode[4]
+const omlxKv = OMLX_BENCHMARKS.inkling2KvAffine8M5Pro64Gb
+const omlxMps = OMLX_BENCHMARKS.transformersMpsM3Ultra
 
 export const TRACK_11_FIGURES = {
   /**
@@ -355,6 +363,205 @@ export const TRACK_11_FIGURES = {
             { label: { en: 'First text chunk', 'pt-br': 'Primeiro chunk de texto' }, detail: { en: 'TTFT stops here (first_text)', 'pt-br': 'o TTFT para aqui (first_text)' }, pigment: 'accent' },
             { label: { en: 'Remaining chunks', 'pt-br': 'Chunks seguintes' }, detail: { en: 'decode ≈ (n − 1) / (last − first)', 'pt-br': 'decode ≈ (n − 1) / (último − primeiro)' }, pigment: 'success' },
             { label: { en: 'Usage & [DONE]', 'pt-br': 'Usage e [DONE]' }, detail: { en: 'check cached_tokens: cold vs warm', 'pt-br': 'conferir cached_tokens: frio vs quente' }, pigment: 'caution' },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
+   * 11.4 (oMLX v0.8.5): shows the three systems upgrades introduced in
+   * v0.8.5rc1 and shipped in stable v0.8.5 — the day-0 Transformers engine on
+   * PyTorch 2.15 MPS sharing the hot/SSD prefix cache, M5 Ultra MLX decode
+   * gains, and in-place 8-bit affine8 KV cache on 64 GB M5 Pro.
+   */
+  't11-omlx-dual-engine': {
+    lesson: '11.4-serving-from-a-mac-mlx-lm-server-and-mlx-serve',
+    title: {
+      en: 'Inside oMLX v0.8.5: day-0 PyTorch MPS, M5 Ultra decode, and 8-bit KV',
+      'pt-br': 'Por dentro do oMLX v0.8.5: PyTorch MPS no dia 0, decode no M5 Ultra e KV em 8 bits',
+    },
+    caption: {
+      en: 'Vendor measurements from jundot/omlx v0.8.5 (debuted in v0.8.5rc1) across three distinct machines and regimes — keep the M3 Ultra BF16 MPS comparison, M5 Ultra MLX speedups, and 64 GB M5 Pro KV-cache memory drop separate.',
+      'pt-br': 'Medições do projeto jundot/omlx v0.8.5 (estreadas na v0.8.5rc1) em três máquinas e regimes distintos — mantenha separados a comparação BF16 no M3 Ultra em MPS, os ganhos MLX no M5 Ultra e a queda de memória de KV no M5 Pro de 64 GB.',
+    },
+    steps: [
+      {
+        label: { en: 'Day-0 Transformers on PyTorch 2.15 MPS', 'pt-br': 'Transformers no dia 0 em PyTorch 2.15 MPS' },
+        caption: {
+          en: `Before an MLX port exists, oMLX runs official Hugging Face release weights (usually BF16, no conversion) on PyTorch 2.15.0 MPS inside the same server — reusing chat, image, embeddings, rerank, and the hot + SSD prefix cache via a load-time bit-for-bit canary (PR #5844, M3 Ultra 512 GB, batch 1, 8K prompt).`,
+          'pt-br': `Antes de existir um port para MLX, o oMLX roda os pesos oficiais do Hugging Face (geralmente BF16, sem conversão) em PyTorch 2.15.0 MPS dentro do mesmo servidor — reaproveitando chat, imagem, embeddings, rerank e o cache de prefixo em RAM + SSD com canário bit a bit na carga (PR #5844, M3 Ultra 512 GB, batch 1, prompt 8K).`,
+        },
+        body: {
+          kind: 'trace',
+          subgoal: {
+            en: 'Day-0 fallback path inside the same Apple Silicon server',
+            'pt-br': 'Caminho de dia 0 dentro do mesmo servidor Apple Silicon',
+          },
+          rows: [
+            {
+              lane: { en: 'Checkpoint input', 'pt-br': 'Entrada do checkpoint' },
+              role: 'input',
+              value: { en: 'Official HF release weights (BF16)', 'pt-br': 'Pesos oficiais do HF (BF16)' },
+              note: { en: 'no MLX conversion needed; Settings > Integrations > Transformers', 'pt-br': 'sem conversão MLX; Settings > Integrations > Transformers' },
+              pigment: 'muted',
+            },
+            {
+              lane: { en: 'Runtime & kernels', 'pt-br': 'Runtime e kernels' },
+              role: 'process',
+              value: { en: 'Transformers 5.25 on PyTorch 2.15.0 MPS', 'pt-br': 'Transformers 5.25 em PyTorch 2.15.0 MPS' },
+              note: { en: 'Metal grouped_mm, FP8 scaled_mm, faster dense linear & softmax', 'pt-br': 'grouped_mm Metal, FP8 scaled_mm, linear denso e softmax mais rápidos' },
+              pigment: 'accent',
+              changed: true,
+            },
+            {
+              lane: { en: 'Prefix cache adapter', 'pt-br': 'Adaptador de cache de prefixo' },
+              role: 'state',
+              value: { en: 'Hot RAM + cold SSD cache · bit-for-bit canary', 'pt-br': 'Cache RAM quente + SSD frio · canário bit a bit' },
+              note: { en: 'serves chat, image input, embeddings & rerank alongside MLX', 'pt-br': 'atende chat, imagem, embeddings e rerank ao lado do MLX' },
+              pigment: 'caution',
+            },
+            {
+              lane: { en: 'Qwen3-4B / Qwen3.5-4B (M3 Ultra)', 'pt-br': 'Qwen3-4B / Qwen3.5-4B no M3 Ultra' },
+              role: 'output',
+              value: {
+                en: `${formatDec(omlxMps.qwen34bOmlxTransformersDecodeTokS, 1, '.')} / ${formatDec(omlxMps.qwen354bOmlxTransformersDecodeTokS, 1, '.')} tok/s vs ${formatDec(omlxMps.qwen34bMlxDecodeTokS, 1, '.')} / ${formatDec(omlxMps.qwen354bMlxDecodeTokS, 1, '.')} MLX`,
+                'pt-br': `${formatDec(omlxMps.qwen34bOmlxTransformersDecodeTokS, 1, ',')} / ${formatDec(omlxMps.qwen354bOmlxTransformersDecodeTokS, 1, ',')} tok/s vs ${formatDec(omlxMps.qwen34bMlxDecodeTokS, 1, ',')} / ${formatDec(omlxMps.qwen354bMlxDecodeTokS, 1, ',')} MLX`,
+              },
+              note: { en: 'batch 1 (~0.58–0.63× MLX, 0.92–0.94× generate); no structured outputs', 'pt-br': 'batch 1 (~0,58–0,63× MLX, 0,92–0,94× generate); sem saídas estruturadas' },
+              pigment: 'success',
+              meter: 60,
+            },
+          ],
+        },
+      },
+      {
+        label: { en: 'M5 Ultra MLX decode gains', 'pt-br': 'Ganhos de decode MLX no M5 Ultra' },
+        caption: {
+          en: `Distinct mechanisms lift M5 Ultra MLX decode: a fused sampler and fewer M5 verification passes speed up Qwen3.6 and Qwen3.8-27B (temp 1.0, top_p 0.95, top_k 20, 1,024 tokens, mean of 2 runs); ContextCopy with a wider verification window lifts greedy DeepSeek V4.1 file rewrites (#5779); and batched MTP gains lift 4-request GLM-5.3-Flash (temp 1.0).`,
+          'pt-br': `Mecanismos distintos aceleram o decode MLX no M5 Ultra: um sampler fundido e menos passagens de verificação no M5 aceleram Qwen3.6 e Qwen3.8-27B (temp 1,0, top_p 0,95, top_k 20, 1.024 tokens, média de 2 execuções); ContextCopy com janela de verificação mais larga acelera reescritas greedy no DeepSeek V4.1 (#5779); e ganhos de MTP em lote aceleram GLM-5.3-Flash com 4 pedidos (temp 1,0).`,
+        },
+        body: {
+          kind: 'trace',
+          subgoal: {
+            en: 'M5 Ultra MLX speculative decode: before vs v0.8.5',
+            'pt-br': 'Decode especulativo MLX no M5 Ultra: antes vs v0.8.5',
+          },
+          rows: [
+            {
+              lane: { en: 'Qwen3.6-35B-A3B oQ4 + DFlash (coding)', 'pt-br': 'Qwen3.6-35B-A3B oQ4 + DFlash (código)' },
+              role: 'output',
+              value: {
+                en: `${formatDec(omlxQwen36Dflash.beforeTokS, 1, '.')} → ${formatDec(omlxQwen36Dflash.afterTokS, 1, '.')} tok/s (+${omlxQwen36Dflash.deltaPct}%)`,
+                'pt-br': `${formatDec(omlxQwen36Dflash.beforeTokS, 1, ',')} → ${formatDec(omlxQwen36Dflash.afterTokS, 1, ',')} tok/s (+${omlxQwen36Dflash.deltaPct}%)`,
+              },
+              note: { en: 'fused sampler + fewer M5 verify passes · temp 1.0', 'pt-br': 'sampler fundido + menos verificações no M5 · temp 1,0' },
+              pigment: 'success',
+              changed: true,
+              meter: Math.round((omlxQwen36Dflash.afterTokS / omlxQwen36Mtp.afterTokS) * 100),
+            },
+            {
+              lane: { en: 'Qwen3.6-35B-A3B oQ4 + MTP (coding)', 'pt-br': 'Qwen3.6-35B-A3B oQ4 + MTP (código)' },
+              role: 'output',
+              value: {
+                en: `${formatDec(omlxQwen36Mtp.beforeTokS, 1, '.')} → ${formatDec(omlxQwen36Mtp.afterTokS, 1, '.')} tok/s (+${omlxQwen36Mtp.deltaPct}%)`,
+                'pt-br': `${formatDec(omlxQwen36Mtp.beforeTokS, 1, ',')} → ${formatDec(omlxQwen36Mtp.afterTokS, 1, ',')} tok/s (+${omlxQwen36Mtp.deltaPct}%)`,
+              },
+              note: { en: 'fused sampler + fewer M5 verify passes · temp 1.0', 'pt-br': 'sampler fundido + menos verificações no M5 · temp 1,0' },
+              pigment: 'success',
+              changed: true,
+              meter: 100,
+            },
+            {
+              lane: { en: 'Qwen3.8-27B oQ4e + MTP (coding)', 'pt-br': 'Qwen3.8-27B oQ4e + MTP (código)' },
+              role: 'output',
+              value: {
+                en: `${formatDec(omlxQwen38Mtp.beforeTokS, 1, '.')} → ${formatDec(omlxQwen38Mtp.afterTokS, 1, '.')} tok/s (+${omlxQwen38Mtp.deltaPct}%)`,
+                'pt-br': `${formatDec(omlxQwen38Mtp.beforeTokS, 1, ',')} → ${formatDec(omlxQwen38Mtp.afterTokS, 1, ',')} tok/s (+${omlxQwen38Mtp.deltaPct}%)`,
+              },
+              note: { en: 'course model family · fused sampler, temp 1.0', 'pt-br': 'família do curso · sampler fundido, temp 1,0' },
+              pigment: 'accent',
+              changed: true,
+              meter: Math.round((omlxQwen38Mtp.afterTokS / omlxQwen36Mtp.afterTokS) * 100),
+            },
+            {
+              lane: { en: 'DeepSeek V4.1 Flash oQ2e (file rewrite)', 'pt-br': 'DeepSeek V4.1 Flash oQ2e (reescrita)' },
+              role: 'output',
+              value: {
+                en: `${formatDec(omlxDeepSeekRewrite.beforeTokS, 1, '.')} → ${formatDec(omlxDeepSeekRewrite.afterTokS, 1, '.')} tok/s (+${omlxDeepSeekRewrite.deltaPct}%)`,
+                'pt-br': `${formatDec(omlxDeepSeekRewrite.beforeTokS, 1, ',')} → ${formatDec(omlxDeepSeekRewrite.afterTokS, 1, ',')} tok/s (+${omlxDeepSeekRewrite.deltaPct}%)`,
+              },
+              note: { en: '376-line file · ContextCopy + wider verify window, greedy', 'pt-br': 'arquivo de 376 linhas · ContextCopy + janela de verificação maior, greedy' },
+              pigment: 'success',
+              changed: true,
+              meter: Math.round((omlxDeepSeekRewrite.afterTokS / omlxQwen36Mtp.afterTokS) * 100),
+            },
+            {
+              lane: { en: 'GLM-5.3-Flash oQ5e (4 concurrent)', 'pt-br': 'GLM-5.3-Flash oQ5e (4 simultâneos)' },
+              role: 'output',
+              value: {
+                en: `${formatDec(omlxGlm4Req.beforeTokS, 2, '.')} → ${formatDec(omlxGlm4Req.afterTokS, 2, '.')} tok/s (+${omlxGlm4Req.deltaPct}%)`,
+                'pt-br': `${formatDec(omlxGlm4Req.beforeTokS, 2, ',')} → ${formatDec(omlxGlm4Req.afterTokS, 2, ',')} tok/s (+${omlxGlm4Req.deltaPct}%)`,
+              },
+              note: { en: '4 requests at once · MTP, temp 1.0', 'pt-br': '4 pedidos simultâneos · MTP, temp 1,0' },
+              pigment: 'success',
+              changed: true,
+              meter: Math.round((omlxGlm4Req.afterTokS / omlxQwen36Mtp.afterTokS) * 100),
+            },
+          ],
+        },
+      },
+      {
+        label: { en: '8-bit affine8 KV on 64 GB M5 Pro', 'pt-br': 'KV affine8 de 8 bits no M5 Pro 64 GB' },
+        caption: {
+          en: `Unlike mlx_lm.server 0.32.0 (where --kv-bits drops to batch 1), oMLX stores Inkling-2-Mini-oQ4e-mtp's KV cache as 8-bit integers with one float32 scale per token-head vector and runs decode and batched MTP verify directly over those codes. In PR #5755's 64 GB M5 Pro benchmark, four concurrent ~245K sessions drop from ${formatDec(omlxKv.beforePeakGb, 1, '.')} GB (${omlxKv.beforeFailedRequests} aborts at 59.2 GB against the 59.0 GB hard watermark) to ${formatDec(omlxKv.afterPeakGb, 1, '.')} GB (−${omlxKv.reductionPct}%, ${omlxKv.afterFailedRequests} failures), at ~4% slower cold first-read.`,
+          'pt-br': `Ao contrário do mlx_lm.server 0.32.0 (onde --kv-bits cai para batch 1), o oMLX guarda o KV cache do Inkling-2-Mini-oQ4e-mtp como inteiros de 8 bits com uma escala float32 por vetor de token e cabeça, rodando decode e verificação MTP em batch direto sobre os códigos. No ensaio do PR #5755 num M5 Pro de 64 GB, quatro sessões simultâneas de ~245K caem de ${formatDec(omlxKv.beforePeakGb, 1, ',')} GB (${omlxKv.beforeFailedRequests} abortos em 59,2 GB frente ao limite de 59,0 GB) para ${formatDec(omlxKv.afterPeakGb, 1, ',')} GB (−${omlxKv.reductionPct}%, ${omlxKv.afterFailedRequests} falhas), com primeira leitura fria ~4% mais lenta.`,
+        },
+        body: {
+          kind: 'trace',
+          subgoal: {
+            en: 'Inkling-2-Mini-oQ4e-mtp · four ~245K sessions on 64 GB M5 Pro',
+            'pt-br': 'Inkling-2-Mini-oQ4e-mtp · quatro sessões ~245K no M5 Pro 64 GB',
+          },
+          rows: [
+            {
+              lane: { en: 'Baseline BF16 KV cache', 'pt-br': 'Linha de base com KV em BF16' },
+              role: 'state',
+              value: {
+                en: `${formatDec(omlxKv.beforePeakGb, 1, '.')} GB peak · ${omlxKv.beforeFailedRequests} requests aborted`,
+                'pt-br': `pico de ${formatDec(omlxKv.beforePeakGb, 1, ',')} GB · ${omlxKv.beforeFailedRequests} pedidos abortados`,
+              },
+              note: { en: 'aborted at 59.2 GB (59.0 GB limit) · 3.63 tok/s combined', 'pt-br': 'abortado em 59,2 GB (limite 59,0 GB) · 3,63 tok/s combinados' },
+              pigment: 'danger',
+              meter: Math.round((omlxKv.beforePeakGb / 64) * 100),
+            },
+            {
+              lane: { en: 'In-place affine8 kernel', 'pt-br': 'Kernel affine8 no lugar' },
+              role: 'process',
+              value: { en: '8-bit integer codes + 1 float32 scale per token-head vector', 'pt-br': 'inteiros de 8 bits + 1 escala float32 por vetor token-cabeça' },
+              note: { en: 'decode and batched MTP verify read 8-bit codes without BF16 copies', 'pt-br': 'decode e verificação MTP em batch leem 8 bits sem cópias BF16' },
+              pigment: 'accent',
+              changed: true,
+            },
+            {
+              lane: { en: 'v0.8.5 affine8 KV cache', 'pt-br': 'KV cache affine8 na v0.8.5' },
+              role: 'verdict',
+              value: {
+                en: `${formatDec(omlxKv.afterPeakGb, 1, '.')} GB peak (−${omlxKv.reductionPct}%) · ${omlxKv.afterFailedRequests} failures`,
+                'pt-br': `pico de ${formatDec(omlxKv.afterPeakGb, 1, ',')} GB (−${omlxKv.reductionPct}%) · ${omlxKv.afterFailedRequests} falhas`,
+              },
+              note: { en: 'all four ~245K sessions finish · 29.61 tok/s combined', 'pt-br': 'todas as quatro sessões ~245K terminam · 29,61 tok/s combinados' },
+              pigment: 'success',
+              changed: true,
+              meter: Math.round((omlxKv.afterPeakGb / 64) * 100),
+            },
+            {
+              lane: { en: 'Prefill tradeoff (#5755 run)', 'pt-br': 'Custo no prefill (ensaio #5755)' },
+              role: 'output',
+              value: { en: '~4% slower cold first read per document', 'pt-br': 'primeira leitura fria ~4% mais lenta por documento' },
+              note: { en: 'prefill chunks dequantize 8-bit KV (281–301 s vs 269–289 s)', 'pt-br': 'blocos de prefill desquantizam KV de 8 bits (281–301 s vs 269–289 s)' },
+              pigment: 'caution',
+            },
           ],
         },
       },

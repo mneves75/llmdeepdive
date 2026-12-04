@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { objectArrayField, splitFrontmatter } from '../scripts/content-utils.mjs'
 
 const LESSONS = 'src/content/lessons'
-const REPO_NAMES = 'ggml-org\\/llama\\.cpp|ml-explore\\/mlx-lm|ml-explore\\/mlx|ddalcu\\/mlx-serve|ashhart\\/TensorFold|Anemll\\/anemll-forge|Anemll\\/tb4-rdma-enabler'
+const REPO_NAMES = 'ggml-org\\/llama\\.cpp|ml-explore\\/mlx-lm|ml-explore\\/mlx|ddalcu\\/mlx-serve|ashhart\\/TensorFold|jundot\\/omlx|pytorch\\/pytorch|Anemll\\/anemll-forge|Anemll\\/tb4-rdma-enabler'
 const PINNED = new RegExp(`https?:\\/\\/github\\.com\\/(${REPO_NAMES})\\/(?:blob|tree|releases\\/tag)\\/([^/"\\s)]+)`, 'giu')
 const BARE_OR_FLOATING = new RegExp(`https?:\\/\\/github\\.com\\/(${REPO_NAMES})(?![\\w.-])(?:\\/(?:blob|tree)\\/(?:main|master|HEAD|RDMA-tp2|RDMA)\\b|(?!\\/(?:blob|tree|releases\\/tag|discussions|issues|pull)\\/))`, 'giu')
 
@@ -24,12 +24,16 @@ const EXPECTED_PINS = new Map([
   ['ml-explore/mlx-lm', 'v0.32.0'],
   ['ddalcu/mlx-serve', 'v26.10.1'],
   ['ashhart/tensorfold', 'v1.2.1'],
+  ['jundot/omlx', 'v0.8.5'],
+  ['pytorch/pytorch', 'v2.15.0'],
   ['anemll/anemll-forge', '1f6005666a5e2a7b0e147d9613431319aa2edb08'],
   ['anemll/tb4-rdma-enabler', 'be00b1a206daf846893e8f00d252b82a99a16baf'],
 ])
 
 const GLOBAL_PIN_REPOS = [
   'ashhart/tensorfold',
+  'jundot/omlx',
+  'pytorch/pytorch',
   'anemll/anemll-forge',
   'anemll/tb4-rdma-enabler',
 ]
@@ -108,7 +112,7 @@ test('tracks 11–13 and Home.astro cite only the expected immutable tags and ne
 
   for (const surface of ['src/components/Home.astro', 'README.md']) {
     const body = readFileSync(surface, 'utf8')
-    for (const requiredRepo of ['ashhart/tensorfold', 'anemll/anemll-forge']) {
+    for (const requiredRepo of ['ashhart/tensorfold', 'jundot/omlx', 'anemll/anemll-forge']) {
       const revs = revisionsByRepo(body).get(requiredRepo) ?? new Set()
       if (!revs.has(EXPECTED_PINS.get(requiredRepo)) || revs.size !== 1) {
         violations.push(`${surface}: expected ${requiredRepo}@${EXPECTED_PINS.get(requiredRepo)}, got ${[...revs].join(', ') || 'none'}`)
@@ -168,6 +172,29 @@ test('201.4 tok/s 8-stream Qwen3.8-27B benchmark is attributed to 64 GB M5 Pro (
     assert.doesNotMatch(l115, /M5 Ultra[^.]*201[.,]4\s*tok\/s/u, `${locale} 11.5 must not attribute 201.4 tok/s to M5 Ultra`)
     const l114 = readFileSync(`src/content/lessons/${locale}/11-mac-studio-ultra-and-mlx/11.4-serving-from-a-mac-mlx-lm-server-and-mlx-serve.mdx`, 'utf8')
     assert.match(l114, /--parallel/u, `${locale} 11.4 must distinguish --parallel from --max-inflight`)
+  }
+})
+
+test('oMLX v0.8.5 benchmarks attribute M3 Ultra MPS, M5 Ultra MLX decode, and 64 GB M5 Pro Inkling 2 KV separately', () => {
+  const fig11 = readFileSync('src/lib/figures/11-mac-studio-ultra-and-mlx.ts', 'utf8')
+  assert.match(fig11, /M3 Ultra 512 GB, batch 1, 8K prompt/u, 't11-omlx-dual-engine must bind MPS batch-1 validation to M3 Ultra 512 GB')
+  assert.match(fig11, /M5 Ultra MLX speculative decode: before vs v0\.8\.5/u, 't11-omlx-dual-engine must bind MLX speculative decode table to M5 Ultra')
+  assert.match(fig11, /Inkling-2-Mini-oQ4e-mtp · four ~245K sessions on 64 GB M5 Pro/u, 't11-omlx-dual-engine must bind affine8 KV to 64 GB M5 Pro')
+  assert.match(fig11, /ContextCopy/u, 't11-omlx-dual-engine must attribute DeepSeek V4.1 rewrite gain to ContextCopy')
+  assert.doesNotMatch(fig11, /aggregate throughput|vazão agregada/iu, 't11-omlx-dual-engine must not assert unconfirmed aggregate throughput on GLM-5.3-Flash')
+
+  for (const locale of ['en', 'pt-br']) {
+    const l114 = readFileSync(`src/content/lessons/${locale}/11-mac-studio-ultra-and-mlx/11.4-serving-from-a-mac-mlx-lm-server-and-mlx-serve.mdx`, 'utf8')
+    const revs = revisionsByRepo(l114)
+    assert.deepEqual([...(revs.get('jundot/omlx') ?? [])], ['v0.8.5'], `${locale} 11.4 must pin jundot/omlx@v0.8.5`)
+    assert.deepEqual([...(revs.get('pytorch/pytorch') ?? [])], ['v2.15.0'], `${locale} 11.4 must pin pytorch/pytorch@v2.15.0`)
+    assert.match(l114, /Settings > Integrations > Transformers/u, `${locale} 11.4 must include the exact Transformers integration setting path`)
+    assert.match(l114, /ERNIE 5\.5 Flash Preview/u, `${locale} 11.4 must cover ERNIE 5.5 Flash Preview direct FP4\/FP8 loading`)
+    assert.match(l114, /#5844[^\n]{0,80}\*\*M3 Ultra(?: de)? 512 GB\*\*[^\n]{0,160}0[.,]58–0[.,]63×/u, `${locale} 11.4 must bind #5844 0.58-0.63x MPS validation to M3 Ultra 512 GB`)
+    assert.match(l114, /\*\*M5 Ultra\*\*[^\n]{0,260}Qwen3\.6[^\n]{0,80}Qwen3\.8-27B[^\n]{0,260}ContextCopy[^\n]{0,260}GLM-5\.3-Flash/u, `${locale} 11.4 must bind MLX decode speedups and ContextCopy to M5 Ultra`)
+    assert.match(l114, /float32/u, `${locale} 11.4 must describe affine8 as 8-bit integer codes with one float32 scale per token-head vector`)
+    assert.match(l114, /#5755[^\n]{0,60}\*\*(?:64 GB M5 Pro|M5 Pro de 64 GB)\*\*[^\n]{0,160}57[.,]1\s*GB[^\n]{0,140}59[.,]2\s*GB[^\n]{0,140}41[.,]4\s*GB/u, `${locale} 11.4 must bind Inkling 2 57.1 GB -> 41.4 GB (59.2 GB abort) to #5755 on 64 GB M5 Pro`)
+    assert.match(l114, /<Figure id="t11-omlx-dual-engine" \/>/u, `${locale} 11.4 must embed t11-omlx-dual-engine`)
   }
 })
 

@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.25.0] — 2026-12-04
+
+oMLX `v0.8.5` (introducing the `v0.8.5rc1` Transformers-on-PyTorch-MPS engine, M5 Ultra MLX decode speedups, direct FP4/FP8 ERNIE 5.5 Flash Preview loading, and Inkling 2 8-bit `affine8` KV cache) across Track 11, Track 7, Track 8, `Home.astro`, and the figure registry.
+
+### Added
+
+- **Single numeric source of truth (`OMLX_BENCHMARKS` in `src/lib/model-facts.ts`) and zero-JS bilingual figure (`t11-omlx-dual-engine` in `src/lib/figures/11-mac-studio-ultra-and-mlx.ts`):** Added a 3-frame stepped figure (day-0 Transformers on PyTorch `2.15.0` MPS + shared hot/SSD prefix cache, M5 Ultra MLX speculative decode table, and 64 GB M5 Pro Inkling 2 `affine8` 8-bit KV cache dropping four ~245K sessions from `57.1 GB` to `41.4 GB`), bringing the corpus to **272 zero-JS animated figures across 238/239 lessons**.
+- **Bilingual oMLX `v0.8.5` serving walkthrough in Lesson `11.4` (`11.4-serving-from-a-mac-mlx-lm-server-and-mlx-serve`, EN + pt-BR):** Covers day-0 Hugging Face `transformers` (`5.25`) execution on PyTorch `2.15.0` MPS (`Settings > Integrations > Transformers` → `Model Settings > Advanced`, official release weights with no conversion, chat/image/embeddings/rerank/SSD cache, PR `#5844` M3 Ultra batch-1 tradeoff vs native MLX), M5 Ultra MLX speculative decode gains (`Qwen3.6-35B-A3B` + DFlash/MTP, `Qwen3.8-27B` + MTP, `DeepSeek V4.1 Flash` file rewrite, `GLM-5.3-Flash` 4 concurrent requests), direct FP4/FP8 loading for `ERNIE 5.5 Flash Preview` (plus `Trust Remote Code` security warning), and in-place 8-bit `affine8` KV cache on Inkling 2 (PR `#5755`).
+
+### Changed
+
+- **Cross-site references, pins, and docs:** Added oMLX `v0.8.5` cross-references to Lessons `7.5` and `8.9` (EN + pt-BR, `updated: "2026-12-04"`), added pinned `jundot/omlx@v0.8.5` to `Home.astro` Systems references, extended `tests/content-pins.test.mjs` to enforce global `jundot/omlx@v0.8.5` and `pytorch/pytorch@v2.15.0` pins plus hardware attribution checks, bumped `wrangler.jsonc` `compatibility_date` to `2026-12-04`, and updated `README.md`, `AGENTS.md`, `CLAUDE.md`, `PRODUCT.md`, `FOR_YOU_KNOW.md`, `MEMORY.md`, `progress.md`, and the Track 11 figure ledger.
+
 ## [0.24.0] — 2026-12-01
 
 ### Added
