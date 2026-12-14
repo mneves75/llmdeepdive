@@ -171,6 +171,7 @@ async function baselineFailures(page) {
 // An engine without WebGL shows the no-WebGL notice instead of loading the
 // stage, and is reported as not covered rather than passed.
 const STAGE_CHUNK = /\/_astro\/stage\.[^/]+\.js$/
+const EXPLORER_STAGE_CHUNK = /\/_astro\/explorer-stage\.[^/]+\.js$/
 const explorerEngines = []
 const explorerRestoreUncovered = []
 const stageHidden = (page) => page.evaluate(() => document.querySelector('[data-stage-canvas]')?.hidden)
@@ -178,19 +179,21 @@ const stageBoots = (page, timeout = 15_000) => page
   .waitForFunction(() => document.querySelector('[data-stage-canvas]')?.hidden === false, null, { timeout })
   .then(() => true, () => false)
 
-async function openExplorer(browser, base, handleChunk) {
+async function openExplorer(browser, base, handleChunk, chunkPattern = STAGE_CHUNK) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   const logged = []
+  const pageErrors = []
   page.on('console', (message) => {
     if (message.type() === 'error' && message.text().startsWith('[explorer]')) logged.push(message.text())
   })
-  await page.route(STAGE_CHUNK, handleChunk)
-  const requested = page.waitForRequest(STAGE_CHUNK, { timeout: 15_000 }).then(() => 'loading', () => 'neither')
+  page.on('pageerror', (error) => { pageErrors.push(error.message) })
+  await page.route(chunkPattern, handleChunk)
+  const requested = page.waitForRequest(chunkPattern, { timeout: 15_000 }).then(() => 'loading', () => 'neither')
   await page.goto(base + '/explore/', { waitUntil: 'load' })
   // On phones, the worked example precedes the lazy-loaded instrument.
   await page.locator('[data-stage-canvas]').evaluate((canvas) => canvas.parentElement.scrollIntoView({ block: 'center' }))
   const noWebgl = page.waitForSelector('[data-nowebgl]:not([hidden])', { timeout: 15_000 }).then(() => 'no-webgl', () => 'neither')
-  return { page, logged, outcome: await Promise.race([requested, noWebgl]) }
+  return { page, logged, pageErrors, outcome: await Promise.race([requested, noWebgl]) }
 }
 
 async function explorerFailures(browser, name, base) {
@@ -236,6 +239,7 @@ async function explorerFailures(browser, name, base) {
       // In self-test mode STAGE_CHUNK stays held until cleanup so all engines deterministically fail to boot.
       const booted = await stageBoots(page, selfTest ? 100 : 15_000)
       await page.waitForTimeout(1500)
+      if (left.pageErrors.length) failures.push(`${name} /explore/: leaving mid-boot threw a page error: ${left.pageErrors[0]}`)
       if (left.logged.length) failures.push(`${name} /explore/: leaving mid-boot reported a stage failure: ${left.logged[0]}`)
       if (!booted) failures.push(`${name} /explore/: coming back after leaving mid-boot did not boot the stage`)
     } finally {
@@ -283,6 +287,7 @@ async function explorerFailures(browser, name, base) {
       // only WebKit: Chromium and Firefox refetch, so there it stays a failure.
       explorerRestoreUncovered.push(name)
     } else {
+      if (restored.pageErrors.length) failures.push(`${name} /explore/: a restore after leaving mid-boot threw a page error: ${restored.pageErrors[0]}`)
       if (restored.logged.length) failures.push(`${name} /explore/: a restore after leaving mid-boot reported a stage failure: ${restored.logged[0]}`)
       if (!booted) failures.push(`${name} /explore/: a back/forward-cache restore after leaving mid-boot did not boot the stage`)
     }
@@ -296,11 +301,76 @@ async function explorerFailures(browser, name, base) {
     const { page } = broken
     const noticed = await page.waitForSelector('[data-nowebgl]:not([hidden])', { timeout: 10_000 }).then(() => true, () => false)
     const posterBack = await page.evaluate(() => document.querySelector('[data-poster]')?.hidden === false)
+    if (broken.pageErrors.length) failures.push(`${name} /explore/: a failed stage import threw a page error: ${broken.pageErrors[0]}`)
     if (!noticed || !posterBack || (await stageHidden(page)) !== true || broken.logged.length === 0) {
       failures.push(`${name} /explore/: a failed stage import was not reported with the poster restored`)
     }
   } finally {
     await broken.page.close()
+  }
+
+  // Stage-1 dynamic import (`explorer-stage`) leaving mid-boot must neither
+  // emit an uncaught pageerror nor log a false `[explorer]` failure, while
+  // genuine stage-loader network failures must still surface the fallback UI.
+  const { promise: loaderReleased, resolve: releaseLoader } = Promise.withResolvers()
+  const loaderLeft = await openExplorer(
+    browser,
+    base,
+    async (route) => {
+      await loaderReleased
+      await route.abort('aborted').catch(() => {})
+    },
+    EXPLORER_STAGE_CHUNK,
+  )
+  try {
+    if (loaderLeft.outcome !== 'loading') {
+      failures.push(`${name} /explore/: the stage-loader chunk did not start loading before click`)
+    } else {
+      const { page } = loaderLeft
+      await page.route('**/lessons/**', async (route) => {
+        if (route.request().resourceType() === 'document') await new Promise((resolve) => setTimeout(resolve, 2000))
+        await route.continue().catch(() => {})
+      })
+      if (selfTest) await page.evaluate(() => setTimeout(() => { throw new Error('injected stage-loader pageerror') }))
+      const cta = page.locator('[data-detail-cta]').first()
+      const href = await cta.getAttribute('href')
+      const arrived = page.waitForURL((url) => url.pathname === href, { timeout: 15_000 })
+      await cta.click()
+      releaseLoader()
+      await arrived
+      await page.waitForTimeout(1000)
+      await page.unroute(EXPLORER_STAGE_CHUNK)
+      if (!selfTest) {
+        await page.goBack({ waitUntil: 'load' })
+        await page.locator('[data-stage-canvas]').evaluate((canvas) => canvas.parentElement?.scrollIntoView({ block: 'center' }))
+        const booted = await stageBoots(page, 15_000)
+        await page.waitForTimeout(500)
+        if (!booted) failures.push(`${name} /explore/: coming back after leaving during stage-loader import did not boot the stage`)
+      }
+      if (loaderLeft.pageErrors.length) failures.push(`${name} /explore/: leaving during stage-loader import threw a page error: ${loaderLeft.pageErrors[0]}`)
+      if (loaderLeft.logged.length) failures.push(`${name} /explore/: leaving during stage-loader import reported a stage failure: ${loaderLeft.logged[0]}`)
+    }
+  } finally {
+    releaseLoader()
+    await loaderLeft.page.close()
+  }
+
+  const loaderBroken = await openExplorer(
+    browser,
+    base,
+    (route) => (selfTest ? route.continue() : route.abort()),
+    EXPLORER_STAGE_CHUNK,
+  )
+  try {
+    const { page } = loaderBroken
+    const noticed = await page.waitForSelector('[data-nowebgl]:not([hidden])', { timeout: selfTest ? 1500 : 10_000 }).then(() => true, () => false)
+    const posterBack = await page.evaluate(() => document.querySelector('[data-poster]')?.hidden === false)
+    if (loaderBroken.pageErrors.length) failures.push(`${name} /explore/: a failed stage-loader import threw a page error: ${loaderBroken.pageErrors[0]}`)
+    if (!noticed || !posterBack || (await stageHidden(page)) !== true || loaderBroken.logged.length === 0) {
+      failures.push(`${name} /explore/: a failed stage-loader import was not reported with the poster restored`)
+    }
+  } finally {
+    await loaderBroken.page.close()
   }
   return { covered: true, failures }
 }
@@ -854,6 +924,8 @@ try {
             `${engine} /explore/: a restore after leaving mid-boot reported`,
             `${engine} /explore/: a back/forward-cache restore after leaving mid-boot did not boot`,
             `${engine} /explore/: a failed stage import was not reported`,
+            `${engine} /explore/: leaving during stage-loader import threw a page error:`,
+            `${engine} /explore/: a failed stage-loader import was not reported`,
           ]
         : []),
     ])
