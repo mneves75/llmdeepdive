@@ -1,4 +1,4 @@
-import type { CollectionEntry } from 'astro:content'
+import { getCollection, type CollectionEntry } from 'astro:content'
 import { localePath, type Locale } from '~/lib/i18n'
 
 /** The four depths, in descent order. The content schema and the card strata read this. */
@@ -75,11 +75,49 @@ export function sortLessons(
   tracks: readonly TrackEntry[],
 ): LessonEntry[] {
   const trackOrder = new Map(tracks.map((track) => [track.data.id, track.data.order]))
-  return [...lessons].sort((left, right) => {
+  return lessons.toSorted((left, right) => {
     const byTrack = (trackOrder.get(left.data.track) ?? Number.MAX_SAFE_INTEGER)
       - (trackOrder.get(right.data.track) ?? Number.MAX_SAFE_INTEGER)
     return byTrack || left.data.order - right.data.order || left.data.id.localeCompare(right.data.id)
   })
+}
+
+export async function getLocaleCorpus(locale: Locale): Promise<{ tracks: TrackEntry[]; lessons: LessonEntry[] }> {
+  const [allTracks, allLessons] = await Promise.all([getCollection('tracks'), getCollection('lessons')])
+  const tracks = (allTracks as TrackEntry[])
+    .filter((track) => track.data.locale === locale)
+    .toSorted((left, right) => left.data.order - right.data.order)
+  const lessons = (allLessons as LessonEntry[]).filter((lesson) => lesson.data.locale === locale)
+  return { tracks, lessons }
+}
+
+export async function getLocaleCounts(locale: Locale): Promise<{ trackCount: number; lessonCount: number }> {
+  const { tracks, lessons } = await getLocaleCorpus(locale)
+  return { trackCount: tracks.length, lessonCount: lessons.length }
+}
+
+export async function getTrackStaticPaths(locale: Locale) {
+  const { tracks, lessons } = await getLocaleCorpus(locale)
+  return tracks.map((track, index) => ({
+    params: { track: track.data.id },
+    props: { track, lessons: lessons.filter((lesson) => lesson.data.track === track.data.id), nextTrack: tracks[index + 1] },
+  }))
+}
+
+export async function getLessonStaticPaths(locale: Locale) {
+  const { tracks, lessons } = await getLocaleCorpus(locale)
+  const ordered = sortLessons(lessons, tracks)
+  return ordered.map((lesson, index) => ({
+    params: { slug: `${lesson.data.track}/${lesson.data.id}` },
+    props: {
+      lesson,
+      track: trackOf(lesson, tracks),
+      trackLessons: ordered.filter((candidate) => candidate.data.track === lesson.data.track),
+      previous: index > 0 ? ordered[index - 1] : undefined,
+      next: index + 1 < ordered.length ? ordered[index + 1] : undefined,
+      prerequisites: ordered.filter((candidate) => lesson.data.prerequisites.includes(candidate.data.id)),
+    },
+  }))
 }
 
 const WORDS_PER_MINUTE = 200

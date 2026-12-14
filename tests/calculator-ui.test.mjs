@@ -1,33 +1,21 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import ts from 'typescript'
 import { formatInputValue, parseDecimal } from '../src/lib/lab-form.ts'
 import { costComparison, kvBudget } from '../src/lib/lab-math.ts'
+import { mount as mountKvBudget } from '../src/lib/labs/kvBudget.ts'
+import { mount as mountCostPerToken } from '../src/lib/labs/costPerToken.ts'
+import { mount as mountContextBudget } from '../src/lib/labs/contextBudget.ts'
+import { mount as mountRetryBudget } from '../src/lib/labs/retryBudget.ts'
+import { mount as mountCostPerSuccess } from '../src/lib/labs/costPerSuccess.ts'
+import { mount as mountKvWhatIf } from '../src/lib/labs/kvWhatIf.ts'
 
-// Loads a lab's client script and the named imports it declares, so the test
-// runs the shipped script against the real shared modules.
-async function componentScript(relativePath) {
-  const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
-  const match = source.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/u)
-  assert.ok(match, `expected a client script in ${relativePath}`)
-  const imports = {}
-  const componentUrl = new URL(`../${relativePath}`, import.meta.url)
-  for (const [, names, from] of match[1].matchAll(/^\s*import \{([^}]+)\} from '([^']+)'$/gmu)) {
-    const module = await import(new URL(`${from}.ts`, componentUrl).href)
-    for (const name of names.split(',').map((part) => part.trim())) imports[name] = module[name]
-  }
-  const body = match[1].replace(/^\s*import .*$/gmu, '')
-  const script = ts.transpileModule(body, {
-    compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  return { script, imports }
-}
-
-function execute(script, globals) {
-  const names = Object.keys(globals)
-  const values = Object.values(globals)
-  Function(...names, `"use strict";\n${script}`)(...values)
+const LAB_MOUNTS = {
+  'src/components/labs/KvBudgetLab.astro': mountKvBudget,
+  'src/components/labs/CostPerTokenLab.astro': mountCostPerToken,
+  'src/components/labs/ContextBudgetLab.astro': mountContextBudget,
+  'src/components/labs/RetryBudgetLab.astro': mountRetryBudget,
+  'src/components/labs/CostPerSuccessLab.astro': mountCostPerSuccess,
+  'src/components/labs/KvWhatIfLab.astro': mountKvWhatIf,
 }
 
 class FakeInput {
@@ -63,8 +51,9 @@ function createForm({ controls, outputs, isPt = false, dataset = {} }) {
 }
 
 async function runCalculator(path, form) {
-  const { script, imports } = await componentScript(path)
-  execute(script, { document: { querySelectorAll: () => [form] }, ...imports })
+  const mount = LAB_MOUNTS[path]
+  assert.ok(mount, `unknown lab path ${path}`)
+  mount(form)
 }
 
 const VERDICTS = {

@@ -3,26 +3,20 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { DIST_ROOT, displayPath, executableInlineScripts, fileSize, finish, lessonRoutePath, objectField, readLessons, walkFiles } from './content-utils.mjs'
 
-const ROUTE_BUDGET_BYTES = 150 * 1024
+const ROUTE_BUDGET_BYTES = 13 * 1024
 /**
  * Per-route render-blocking CSS ceiling.
  *
  * Until this landed, CSS was completely ungated: the script counted .js/.mjs and
- * inline <script> only, while one stylesheet ships to all 210 lesson pages. A
+ * inline <script> only, while shared stylesheets ship to every lesson page. A
  * figure library is exactly the change that grows a stylesheet without touching
  * a byte of JavaScript.
  *
- * MEASURED, not guessed. A lesson route is 58.9 KB uncompressed today —
- * 25.3 KB Base plus 33.6 KB Lesson-and-figures — of which the figure system is
- * roughly 14.7 KB. All of it is linked and served immutable for a year, so it
- * is one cached fetch rather than per-page weight; the gate is here to catch
- * unbounded growth, not to argue the current number is wrong.
- *
- * 72 KB leaves about 22% headroom. Deliberately not pinned to today's size: a
- * budget set at the current number fails on the next legitimate rule and gets
- * raised reflexively until it means nothing.
+ * Measured at H5: the heaviest lesson route (with a lab + figure data CSS) is
+ * 64.0 KB uncompressed (down from 71.1 KB at B0). A 70.0 KB ceiling leaves ~9.4%
+ * headroom while locking in the Stage 2 stylesheet consolidation.
  */
-const ROUTE_CSS_BUDGET_BYTES = 72 * 1024
+const ROUTE_CSS_BUDGET_BYTES = 70 * 1024
 const HTML_EXTENSIONS = new Set(['.html'])
 const JS_EXTENSIONS = new Set(['.js', '.mjs'])
 
@@ -109,7 +103,10 @@ try {
     const route = routeDirectory ? '/' + routeDirectory + '/' : '/'
     if (bytes > worstRoute.bytes) worstRoute = { route, bytes }
     if (bytes > ROUTE_BUDGET_BYTES) {
-      failures.push(displayPath(file) + ': initial JS is ' + (bytes / 1024).toFixed(1) + ' KB; budget is 150.0 KB')
+      failures.push(
+        displayPath(file) + ': initial JS is ' + (bytes / 1024).toFixed(1) +
+        ' KB; budget is ' + (ROUTE_BUDGET_BYTES / 1024).toFixed(1) + ' KB',
+      )
     }
 
     // CSS is render-blocking on every one of these routes, so it belongs in a
@@ -166,7 +163,7 @@ try {
   finish(
     'bundle:budget',
     failures,
-    htmlFiles.length + ' routes under 150 KB initial JS (worst ' + worstRoute.route + ' ' + (worstRoute.bytes / 1024).toFixed(1) +
+    htmlFiles.length + ' routes under ' + (ROUTE_BUDGET_BYTES / 1024).toFixed(0) + ' KB initial JS (worst ' + worstRoute.route + ' ' + (worstRoute.bytes / 1024).toFixed(1) +
       ' KB) and under ' + (ROUTE_CSS_BUDGET_BYTES / 1024).toFixed(0) + ' KB CSS (worst ' + worstCssRoute.route + ' ' +
       (worstCssRoute.bytes / 1024).toFixed(1) + ' KB); ' + labs.length + ' declared lab(s) checked',
   )

@@ -22,6 +22,7 @@ export interface StageDriverOptions<TModules> {
   onNoWebgl: () => void
   onError: (error: unknown) => void
   initialPaused?: boolean
+  observerOptions?: IntersectionObserverInit
 }
 
 export interface StageDriver {
@@ -145,7 +146,7 @@ export function driveWebGLStage<TModules>(opts: StageDriverOptions<TModules>): S
       inView = entries.some((entry) => entry.isIntersecting)
       syncView()
     },
-    { rootMargin: '200px' },
+    opts.observerOptions ?? { rootMargin: '200px' },
   )
   io.observe(opts.observeTarget)
   cleanups.push(() => io.disconnect())

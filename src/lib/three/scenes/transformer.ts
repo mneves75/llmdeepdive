@@ -116,52 +116,31 @@ const radial = (radius: number, angle: number, y: number): THREE.Vector3 =>
  * rail prints the same numbers). Angles are degrees from +x toward +z; the
  * camera starts at 58°, so ports cluster on the side that faces it.
  */
-const PORTS: ReadonlyArray<{ id: string; deck: string; angle: number; label: string; detail: string }> = [
+const PORTS: ReadonlyArray<{ id: string; deck: string; angle: number; label: string; detail: string; target?: readonly string[] }> = [
   { id: 'tokenizer', deck: 'embedding', angle: 100, label: 'Tokenizer', detail: 'Text is split into the units that enter the model.' },
   { id: 'embedding', deck: 'embedding', angle: 58, label: 'Embedding', detail: 'Tokens become vectors. Meaning starts as geometry here.' },
   { id: 'positional', deck: 'embedding', angle: 16, label: 'Position', detail: 'Order is encoded before attention routes information.' },
-  { id: 'norm', deck: 'norm-1', angle: 80, label: 'Normalisation', detail: 'RMSNorm keeps activation scale stable through the stack.' },
+  { id: 'norm', deck: 'norm-1', angle: 80, label: 'Normalisation', detail: 'RMSNorm keeps activation scale stable through the stack.', target: ['norm-1', 'norm-2'] },
   { id: 'attention', deck: 'attention', angle: 40, label: 'Self-attention', detail: 'Every position reads every earlier position.' },
   { id: 'kv-cache', deck: 'attention', angle: 98, label: 'KV cache', detail: 'Past keys and values are kept beside attention.' },
-  { id: 'residual', deck: 'residual-1', angle: 12, label: 'Residual stream', detail: 'The highway each block reads from and writes back into.' },
+  { id: 'residual', deck: 'residual-1', angle: 12, label: 'Residual stream', detail: 'The highway each block reads from and writes back into.', target: ['residual-1', 'residual-2'] },
   { id: 'ffn', deck: 'ffn', angle: 44, label: 'Feed-forward', detail: 'Most of the parameters; where most knowledge is stored.' },
   { id: 'moe-router', deck: 'ffn', angle: 100, label: 'MoE router', detail: 'A sparse gate picks which experts process each token.' },
   { id: 'quantization', deck: 'ffn', angle: 4, label: 'Quantisation', detail: 'Fewer bits per weight, across every learned mechanism.' },
   { id: 'lm-head', deck: 'lm-head', angle: 44, label: 'LM head', detail: 'Back to vocabulary space: one logit per token.' },
   { id: 'sampler', deck: 'lm-head', angle: 100, label: 'Sampler', detail: 'A decoding policy chooses one token from the logits.' },
 ]
-
 const PORT_RADIUS = RIM_RADIUS + 0.04
-/** World-space half-width of a port badge beyond its centre, for label clearance. */
 const PORT_CLEARANCE = 0.14
-
 export function transformerMarkers(): MarkerSpec[] {
   const layout = deckLayout()
   return PORTS.map(({ id, deck, angle, label, detail }) => {
-    const point = radial(PORT_RADIUS, (angle * Math.PI) / 180, placement(layout, deck).y)
-    return { id, label, detail, position: [point.x, point.y, point.z] }
+    const p = radial(PORT_RADIUS, (angle * Math.PI) / 180, placement(layout, deck).y)
+    return { id, label, detail, position: [p.x, p.y, p.z] }
   })
 }
-
-/** Which deck(s) a component lives on, for isolation. */
-const ISOLATE_TARGET: Readonly<Record<string, readonly string[]>> = {
-  tokenizer: ['embedding'],
-  embedding: ['embedding'],
-  positional: ['embedding'],
-  norm: ['norm-1', 'norm-2'],
-  attention: ['attention'],
-  'kv-cache': ['attention'],
-  residual: ['residual-1', 'residual-2'],
-  ffn: ['ffn'],
-  'moe-router': ['ffn'],
-  quantization: ['ffn'],
-  'lm-head': ['lm-head'],
-  sampler: ['lm-head'],
-}
-
-export function isolationTargets(id: string): readonly string[] {
-  return ISOLATE_TARGET[id] ?? [id]
-}
+const ISOLATE_TARGET = new Map(PORTS.map((p) => [p.id, p.target ?? [p.deck]]))
+export const isolationTargets = (id: string): readonly string[] => ISOLATE_TARGET.get(id) ?? [id]
 
 // ---- Attention: a celestial dome --------------------------------------------
 
@@ -244,92 +223,65 @@ const smoother = (t: number): number => {
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
 
-/** Polyline length-parameterised lookup, so the copy moves at even speed. */
 function along(points: readonly THREE.Vector3[], t: number): THREE.Vector3 {
   const lengths = [0]
-  for (let index = 1; index < points.length; index += 1) {
-    const previous = points[index - 1] as THREE.Vector3
-    const current = points[index] as THREE.Vector3
-    lengths.push((lengths[index - 1] ?? 0) + previous.distanceTo(current))
-  }
-  const total = lengths[lengths.length - 1] ?? 0
-  const target = Math.min(Math.max(t, 0), 1) * total
-  for (let index = 1; index < points.length; index += 1) {
-    const end = lengths[index] ?? 0
-    if (target <= end) {
-      const begin = lengths[index - 1] ?? 0
-      const span = end - begin || 1
-      return (points[index - 1] as THREE.Vector3).clone().lerp(points[index] as THREE.Vector3, (target - begin) / span)
+  for (let i = 1; i < points.length; i += 1) lengths.push(lengths[i - 1]! + points[i - 1]!.distanceTo(points[i]!))
+  const target = Math.min(Math.max(t, 0), 1) * lengths[lengths.length - 1]!
+  for (let i = 1; i < points.length; i += 1) {
+    if (target <= lengths[i]!) {
+      const span = lengths[i]! - lengths[i - 1]! || 1
+      return points[i - 1]!.clone().lerp(points[i]!, (target - lengths[i - 1]!) / span)
     }
   }
-  return (points[points.length - 1] as THREE.Vector3).clone()
+  return points[points.length - 1]!.clone()
 }
 
-/**
- * A bypass path: out from the axis along a spoke, up the side meridian, back in
- * along the junction's spoke to the add on the axis.
- */
 function meridian(y0: number, y1: number, steps = 48): THREE.Vector3[] {
   const points: THREE.Vector3[] = []
-  for (let step = 0; step <= 8; step += 1) points.push(radial((RIM_RADIUS * step) / 8, MERIDIAN_AZIMUTH, y0))
-  for (let step = 1; step < steps; step += 1) {
-    const s = step / steps
-    points.push(radial(RIM_RADIUS + MERIDIAN_BULGE * Math.sin(Math.PI * s), MERIDIAN_AZIMUTH, y0 + (y1 - y0) * s))
+  for (let s = 0; s <= 8; s += 1) points.push(radial((RIM_RADIUS * s) / 8, MERIDIAN_AZIMUTH, y0))
+  for (let s = 1; s < steps; s += 1) {
+    const u = s / steps
+    points.push(radial(RIM_RADIUS + MERIDIAN_BULGE * Math.sin(Math.PI * u), MERIDIAN_AZIMUTH, y0 + (y1 - y0) * u))
   }
-  for (let step = 8; step >= 0; step -= 1) points.push(radial((RIM_RADIUS * step) / 8, MERIDIAN_AZIMUTH, y1))
+  for (let s = 8; s >= 0; s -= 1) points.push(radial((RIM_RADIUS * s) / 8, MERIDIAN_AZIMUTH, y1))
   return points
 }
 
 let journeyCache: Journey | null = null
-
 function journey(): Journey {
   if (journeyCache) return journeyCache
   const layout = deckLayout()
   const embedding = placement(layout, 'embedding')
   const ffn = placement(layout, 'ffn')
   const tileY = plateTop(embedding) + 0.035
+  const yOf = (id: string) => placement(layout, id).y
   const waypoints: Waypoint[] = [
     { deck: 'embedding', y: tileY, travel: 0.9, dwell: 0.35 },
-    { deck: 'norm-1', y: placement(layout, 'norm-1').y, travel: 0.55, dwell: 0.15 },
-    { deck: 'attention', y: placement(layout, 'attention').y, travel: 0.55, dwell: 0.2 },
-    // The attention read happens on the way up through the dome, slowly.
-    { deck: 'residual-1', y: placement(layout, 'residual-1').y, travel: 1.9, dwell: 0.35 },
-    { deck: 'norm-2', y: placement(layout, 'norm-2').y, travel: 0.5, dwell: 0.15 },
+    { deck: 'norm-1', y: yOf('norm-1'), travel: 0.55, dwell: 0.15 },
+    { deck: 'attention', y: yOf('attention'), travel: 0.55, dwell: 0.2 },
+    { deck: 'residual-1', y: yOf('residual-1'), travel: 1.9, dwell: 0.35 },
+    { deck: 'norm-2', y: yOf('norm-2'), travel: 0.5, dwell: 0.15 },
     { deck: 'ffn', y: plateTop(ffn) + 0.16, travel: 0.7, dwell: 0.6 },
-    { deck: 'residual-2', y: placement(layout, 'residual-2').y, travel: 0.6, dwell: 0.35 },
+    { deck: 'residual-2', y: yOf('residual-2'), travel: 0.6, dwell: 0.35 },
     { deck: 'lm-head', y: plateTop(placement(layout, 'lm-head')) + 0.02, travel: 0.7, dwell: 0.8 },
   ]
   const arrive: number[] = []
   const depart: number[] = []
   let clock = 0
-  for (const point of waypoints) {
-    clock += point.travel
-    arrive.push(clock)
-    clock += point.dwell
-    depart.push(clock)
-  }
+  for (const point of waypoints) { arrive.push((clock += point.travel)); depart.push((clock += point.dwell)) }
   journeyCache = {
-    start: radial(0.62, FRONT, tileY),
-    waypoints,
-    arrive,
-    depart,
-    exitY: crownY(layout) + CROWN_H / 2 + 0.12,
-    meridians: {
-      'residual-1': meridian(tileY - 0.02, placement(layout, 'residual-1').y),
-      'residual-2': meridian(placement(layout, 'residual-1').y, placement(layout, 'residual-2').y),
-    },
+    start: radial(0.62, FRONT, tileY), waypoints, arrive, depart, exitY: crownY(layout) + CROWN_H / 2 + 0.12,
+    meridians: { 'residual-1': meridian(tileY - 0.02, yOf('residual-1')), 'residual-2': meridian(yOf('residual-1'), yOf('residual-2')) },
   }
   return journeyCache
 }
 
-/** The two bypass centrelines, for drawings that must agree with the scene. */
 export function bypassPaths(): Record<'residual-1' | 'residual-2', SignalPoint[]> {
   const { meridians } = journey()
-  const plain = (points: readonly THREE.Vector3[]): SignalPoint[] => points.map(({ x, y, z }) => ({ x, y, z }))
+  const plain = (pts: readonly THREE.Vector3[]): SignalPoint[] => pts.map(({ x, y, z }) => ({ x, y, z }))
   return { 'residual-1': plain(meridians['residual-1']), 'residual-2': plain(meridians['residual-2']) }
 }
 
-/** Where everything is `seconds` into a journey (wraps every JOURNEY_SECONDS). */
 export function signalAt(seconds: number): SignalState {
   const path = journey()
   const t = ((seconds % JOURNEY_SECONDS) + JOURNEY_SECONDS) % JOURNEY_SECONDS
@@ -338,24 +290,11 @@ export function signalAt(seconds: number): SignalState {
   const exitStart = depart[last] ?? 0
   const exitEnd = exitStart + 0.9
   const fadeEnd = exitEnd + 0.5
-
-  const state: SignalState = {
-    main: { x: 0, y: 0, z: 0 },
-    twin: null,
-    bypass: null,
-    deck: 'embedding',
-    presence: 1,
-    attention: 0,
-    core: 0,
-    sample: 0,
-  }
-  const set = (point: THREE.Vector3): void => { state.main = { x: point.x, y: point.y, z: point.z } }
-
+  const state: SignalState = { main: { x: 0, y: 0, z: 0 }, twin: null, bypass: null, deck: 'embedding', presence: 1, attention: 0, core: 0, sample: 0 }
+  const set = (p: THREE.Vector3) => { state.main = { x: p.x, y: p.y, z: p.z } }
   const firstArrive = arrive[0] ?? 0
   if (t < firstArrive) {
-    // The token leaves its tile for the axis.
-    const u = smoother(t / firstArrive)
-    set(path.start.clone().lerp(new THREE.Vector3(0, path.start.y, 0), u))
+    set(path.start.clone().lerp(new THREE.Vector3(0, path.start.y, 0), smoother(t / firstArrive)))
     state.presence = Math.min(1, t / 0.35)
   } else if (t >= exitStart) {
     const u = smoother((t - exitStart) / (exitEnd - exitStart))
@@ -364,42 +303,31 @@ export function signalAt(seconds: number): SignalState {
     state.deck = 'lm-head'
     state.presence = t < exitEnd ? 1 : Math.max(0, 1 - (t - exitEnd) / (fadeEnd - exitEnd))
   } else {
-    let index = 0
-    while (index < last && t >= (arrive[index + 1] ?? Infinity)) index += 1
-    const here = waypoints[index] as Waypoint
-    const leave = depart[index] ?? 0
-    const next = waypoints[index + 1]
+    let i = 0
+    while (i < last && t >= (arrive[i + 1] ?? Infinity)) i += 1
+    const here = waypoints[i]!; const leave = depart[i] ?? 0; const next = waypoints[i + 1]
     state.deck = here.deck
-    if (t < leave || !next) {
-      set(new THREE.Vector3(0, here.y, 0))
-    } else {
-      const reach = arrive[index + 1] ?? leave
-      const u = smoother((t - leave) / (reach - leave))
-      set(new THREE.Vector3(0, here.y + (next.y - here.y) * u, 0))
-    }
+    const u = t >= leave && next ? smoother((t - leave) / ((arrive[i + 1] ?? leave) - leave)) : 0
+    set(new THREE.Vector3(0, here.y + (next ? (next.y - here.y) * u : 0), 0))
   }
-
-  // Residual copies: each leaves when the token leaves the sub-layer's input
-  // and reaches its add exactly when the token does.
   const legs: Array<['residual-1' | 'residual-2', number, number]> = [
     ['residual-1', depart[0] ?? 0, arrive[3] ?? 0],
     ['residual-2', depart[3] ?? 0, arrive[6] ?? 0],
   ]
   for (const [id, from, to] of legs) {
     if (t > from && t < to) {
-      const point = along(path.meridians[id], smoother((t - from) / (to - from)))
-      state.twin = { x: point.x, y: point.y, z: point.z }
+      const p = along(path.meridians[id], smoother((t - from) / (to - from)))
+      state.twin = { x: p.x, y: p.y, z: p.z }
       state.bypass = id
     }
   }
-
-  const attentionFrom = depart[2] ?? 0
-  const attentionTo = arrive[3] ?? 0
-  if (t > attentionFrom && t < attentionTo) state.attention = (t - attentionFrom) / (attentionTo - attentionFrom)
+  const aFrom = depart[2] ?? 0
+  const aTo = arrive[3] ?? 0
+  if (t > aFrom && t < aTo) state.attention = (t - aFrom) / (aTo - aFrom)
   const coreY = waypoints[5]?.y ?? 0
   state.core = Math.exp(-(((state.main.y - coreY) / 0.18) ** 2))
-  const sampleFrom = arrive[last] ?? 0
-  if (t > sampleFrom - 0.2) state.sample = Math.min(1, (t - (sampleFrom - 0.2)) / 0.3) * Math.max(0, 1 - Math.max(0, t - exitEnd) / 0.5)
+  const sFrom = arrive[last] ?? 0
+  if (t > sFrom - 0.2) state.sample = Math.min(1, (t - (sFrom - 0.2)) / 0.3) * Math.max(0, 1 - Math.max(0, t - exitEnd) / 0.5)
   return state
 }
 
@@ -416,62 +344,25 @@ interface Materials {
 }
 
 function materials(palette: ScenePalette): Materials {
-  // Neutral graphite: the plate lifted toward the ink. A hue here would tint
-  // a ground, which "The Night Has No Hue" forbids; chart blue stays on lines.
   const enamelColor = new THREE.Color(palette.plate).lerp(new THREE.Color(palette.ink), ENAMEL_LIFT)
+  const phys = (p: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial(p)
+  const line = (color: number, opacity: number) => new THREE.LineBasicMaterial({ color, transparent: true, opacity, toneMapped: false })
   return {
-    // Glazed ceramic: a clear glaze over a near-white body.
-    porcelain: new THREE.MeshPhysicalMaterial({
-      name: 'porcelain',
-      color: palette.ink,
-      roughness: 0.42,
-      clearcoat: 1,
-      clearcoatRoughness: 0.12,
-      envMapIntensity: 0.7,
-    }),
-    // Vitreous enamel on a dark ground: deep ink, high gloss.
-    enamel: new THREE.MeshPhysicalMaterial({
-      name: 'enamel',
-      color: enamelColor,
-      roughness: 0.55,
-      metalness: 0,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 0.45,
-    }),
-    // Satin nickel for every rod, hoop and spoke.
-    steel: new THREE.MeshStandardMaterial({
-      name: 'steel',
-      color: palette.inkMuted,
-      roughness: 0.26,
-      metalness: 1,
-      envMapIntensity: 1.1,
-    }),
-    warm: new THREE.MeshPhysicalMaterial({
-      name: 'warm-core',
-      color: palette.tierCore,
-      emissive: palette.tierCore,
-      emissiveIntensity: 0.22,
-      roughness: 0.3,
-      clearcoat: 1,
-      clearcoatRoughness: 0.08,
-      userData: { warm: true },
-    }),
+    porcelain: phys({ name: 'porcelain', color: palette.ink, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.7 }),
+    enamel: phys({ name: 'enamel', color: enamelColor, roughness: 0.55, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.45 }),
+    steel: new THREE.MeshStandardMaterial({ name: 'steel', color: palette.inkMuted, roughness: 0.26, metalness: 1, envMapIntensity: 1.1 }),
+    warm: phys({ name: 'warm-core', color: palette.tierCore, emissive: palette.tierCore, emissiveIntensity: 0.22, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, userData: { warm: true } }),
     star: new THREE.MeshBasicMaterial({ name: 'star', color: palette.ink, toneMapped: false }),
-    engraving: new THREE.LineBasicMaterial({ color: palette.accent, transparent: true, opacity: 0.55, toneMapped: false }),
-    faint: new THREE.LineBasicMaterial({ color: palette.grid, transparent: true, opacity: 0.32, toneMapped: false }),
+    engraving: line(palette.accent, 0.55),
+    faint: line(palette.grid, 0.32),
   }
 }
 
-/**
- * An engraved face: a canvas drawing used as a plate's top texture. Returns
- * null outside a browser (the scene tests build without a document).
- */
+/** An engraved face: canvas texture for a plate's top surface (null in Node). */
 function engraving(size: number, draw: (ctx: CanvasRenderingContext2D, size: number) => void): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null
   const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
+  canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   draw(ctx, size)
@@ -486,9 +377,44 @@ const css = (hex: number, alpha = 1): string => {
   return `rgb(${Math.round(color.r * 255)} ${Math.round(color.g * 255)} ${Math.round(color.b * 255)} / ${alpha})`
 }
 
+function addMesh<G extends THREE.BufferGeometry, M extends THREE.Material>(
+  parent: THREE.Object3D,
+  geometry: G,
+  material: M,
+  name: string,
+  opts: { y?: number; pos?: THREE.Vector3; rx?: number; ry?: number; rz?: number; rot?: [number, number, number] } = {},
+): THREE.Mesh<G, M> {
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.name = name
+  if (opts.pos) mesh.position.copy(opts.pos)
+  if (opts.y !== undefined) mesh.position.y = opts.y
+  if (opts.rot) mesh.rotation.set(...opts.rot)
+  if (opts.rx !== undefined) mesh.rotation.x = opts.rx
+  if (opts.ry !== undefined) mesh.rotation.y = opts.ry
+  if (opts.rz !== undefined) mesh.rotation.z = opts.rz
+  parent.add(mesh)
+  return mesh
+}
+
+function addSpokes(parent: THREE.Object3D, count: number, radius: number, length: number, tube: number, y: number, offset: number, mat: THREE.Material): void {
+  for (let i = 0; i < count; i += 1) {
+    const angle = offset + (i / count) * Math.PI * 2
+    addMesh(parent, new THREE.CylinderGeometry(tube, tube, length, 6), mat, '', {
+      pos: radial(radius, angle, y), ry: -angle, rz: Math.PI / 2,
+    })
+  }
+}
+
 /** Concentric rings and a degree scale, like the rim of a planisphere. */
 function drawDial(ctx: CanvasRenderingContext2D, size: number, ink: string, base: string, ticks: number): void {
   const c = size / 2
+  const seg = (a: number, r0: number, r1: number, lw: number) => {
+    ctx.lineWidth = lw
+    ctx.beginPath()
+    ctx.moveTo(c + Math.cos(a) * r0 * c, c + Math.sin(a) * r0 * c)
+    ctx.lineTo(c + Math.cos(a) * r1 * c, c + Math.sin(a) * r1 * c)
+    ctx.stroke()
+  }
   ctx.fillStyle = base
   ctx.fillRect(0, 0, size, size)
   ctx.strokeStyle = ink
@@ -500,24 +426,10 @@ function drawDial(ctx: CanvasRenderingContext2D, size: number, ink: string, base
     ctx.stroke()
   }
   for (let tick = 0; tick < ticks; tick += 1) {
-    const angle = (tick / ticks) * Math.PI * 2
     const major = tick % (ticks / 12) === 0
-    const inner = major ? 0.86 : 0.905
-    ctx.lineWidth = major ? 2.4 : 1.2
-    ctx.beginPath()
-    ctx.moveTo(c + Math.cos(angle) * inner * c, c + Math.sin(angle) * inner * c)
-    ctx.lineTo(c + Math.cos(angle) * 0.94 * c, c + Math.sin(angle) * 0.94 * c)
-    ctx.stroke()
+    seg((tick / ticks) * Math.PI * 2, major ? 0.86 : 0.905, 0.94, major ? 2.4 : 1.2)
   }
-  // Twelve hairline meridians, stopping short of the hub.
-  ctx.lineWidth = 1
-  for (let line = 0; line < 12; line += 1) {
-    const angle = (line / 12) * Math.PI * 2
-    ctx.beginPath()
-    ctx.moveTo(c + Math.cos(angle) * 0.16 * c, c + Math.sin(angle) * 0.16 * c)
-    ctx.lineTo(c + Math.cos(angle) * 0.7 * c, c + Math.sin(angle) * 0.7 * c)
-    ctx.stroke()
-  }
+  for (let line = 0; line < 12; line += 1) seg((line / 12) * Math.PI * 2, 0.16, 0.7, 1)
 }
 
 /**
@@ -606,18 +518,15 @@ export class TransformerScene implements SceneModule {
   // ---- decks ----
 
   private plate(group: THREE.Group, at: DeckPlacement, material: THREE.Material, name: string, face: THREE.Texture | null): void {
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(RIM_RADIUS, RIM_RADIUS, at.plate, 96, 1), material)
-    plate.name = name
-    group.add(plate)
+    addMesh(group, new THREE.CylinderGeometry(RIM_RADIUS, RIM_RADIUS, at.plate, 96, 1), material, name)
     if (face) {
-      const top = new THREE.Mesh(
+      addMesh(
+        group,
         new THREE.CircleGeometry(RIM_RADIUS * 0.985, 96),
         new THREE.MeshBasicMaterial({ map: face, transparent: true, depthWrite: false, toneMapped: false }),
+        `${name}:engraving`,
+        { y: at.plate / 2 + 0.0015, rx: -Math.PI / 2 },
       )
-      top.rotation.x = -Math.PI / 2
-      top.position.y = at.plate / 2 + 0.0015
-      top.name = `${name}:engraving`
-      group.add(top)
     }
   }
 
@@ -628,22 +537,9 @@ export class TransformerScene implements SceneModule {
   }
 
   private hoop(group: THREE.Group, name: string, tube: number, m: Materials, spokes: number, collar: number): void {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(RIM_RADIUS, tube, 10, 128), m.steel)
-    hoop.rotation.x = Math.PI / 2
-    hoop.name = `${name}:hoop`
-    group.add(hoop)
-    for (let spoke = 0; spoke < spokes; spoke += 1) {
-      const angle = MERIDIAN_AZIMUTH + (spoke / spokes) * Math.PI * 2
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(tube * 0.45, tube * 0.45, RIM_RADIUS, 6), m.steel)
-      rod.rotation.z = Math.PI / 2
-      rod.rotation.y = -angle
-      rod.position.copy(radial(RIM_RADIUS / 2, angle, 0))
-      group.add(rod)
-    }
-    const hub = new THREE.Mesh(new THREE.TorusGeometry(0.075, collar, 10, 32), m.steel)
-    hub.rotation.x = Math.PI / 2
-    hub.name = name
-    group.add(hub)
+    addMesh(group, new THREE.TorusGeometry(RIM_RADIUS, tube, 10, 128), m.steel, `${name}:hoop`, { rx: Math.PI / 2 })
+    addSpokes(group, spokes, RIM_RADIUS / 2, RIM_RADIUS, tube * 0.45, 0, MERIDIAN_AZIMUTH, m.steel)
+    addMesh(group, new THREE.TorusGeometry(0.075, collar, 10, 32), m.steel, name, { rx: Math.PI / 2 })
   }
 
   private buildDeck(group: THREE.Group, deck: Deck, at: DeckPlacement, m: Materials): void {
@@ -651,36 +547,24 @@ export class TransformerScene implements SceneModule {
     switch (deck.id) {
       case 'embedding': {
         this.plate(group, at, m.porcelain, 'embedding-plate', this.engraved(this.palette.plate, 0.5, 72))
-        // The input sequence: ceramic tiles around the plate; the first one is
-        // the token whose journey the signal shows.
         for (let index = 0; index < 8; index += 1) {
           const angle = FRONT + (index / 8) * Math.PI * 2
-          const tile = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.06, 0.13, 2, 0.02), index === 0 ? m.porcelain : m.enamel)
-          tile.position.copy(radial(0.62, angle, top + 0.03))
-          tile.rotation.y = -angle
-          tile.name = `token-tile:${index + 1}`
-          group.add(tile)
+          addMesh(group, new RoundedBoxGeometry(0.2, 0.06, 0.13, 2, 0.02), index === 0 ? m.porcelain : m.enamel, `token-tile:${index + 1}`, {
+            pos: radial(0.62, angle, top + 0.03), ry: -angle,
+          })
         }
         break
       }
       case 'norm-1':
       case 'norm-2': {
         this.hoop(group, `calibration-ring:${deck.id}`, 0.011, m, 3, 0.012)
-        const ring = new THREE.Mesh(
+        addMesh(
+          group,
           new THREE.RingGeometry(RIM_RADIUS * 0.86, RIM_RADIUS * 0.995, 128, 1),
-          new THREE.MeshBasicMaterial({
-            map: this.engraved(this.palette.accent, 0.9, 144),
-            color: this.palette.accent,
-            transparent: true,
-            opacity: 0.55,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-            toneMapped: false,
-          }),
+          new THREE.MeshBasicMaterial({ map: this.engraved(this.palette.accent, 0.9, 144), color: this.palette.accent, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+          `calibration-scale:${deck.id}`,
+          { rx: -Math.PI / 2 },
         )
-        ring.rotation.x = -Math.PI / 2
-        ring.name = `calibration-scale:${deck.id}`
-        group.add(ring)
         break
       }
       case 'residual-1':
@@ -703,22 +587,15 @@ export class TransformerScene implements SceneModule {
   }
 
   private buildDome(group: THREE.Group, base: number, height: number, m: Materials): void {
-    // Engraved wire of the dome: base circle, two parallels, eight meridians.
     const wire: THREE.Vector3[] = []
-    const ring = (elevation: number): void => {
-      const steps = 96
-      for (let step = 0; step < steps; step += 1) {
-        wire.push(domePoint(domeDirection((step / steps) * 360, elevation), base, height))
-        wire.push(domePoint(domeDirection(((step + 1) / steps) * 360, elevation), base, height))
+    for (const elevation of [0, 30, 60]) {
+      for (let s = 0; s < 96; s += 1) {
+        wire.push(domePoint(domeDirection((s / 96) * 360, elevation), base, height), domePoint(domeDirection(((s + 1) / 96) * 360, elevation), base, height))
       }
     }
-    ring(0)
-    ring(30)
-    ring(60)
     for (let line = 0; line < 8; line += 1) {
-      for (let step = 0; step < 24; step += 1) {
-        wire.push(domePoint(domeDirection(line * 45, (step / 24) * 90), base, height))
-        wire.push(domePoint(domeDirection(line * 45, ((step + 1) / 24) * 90), base, height))
+      for (let s = 0; s < 24; s += 1) {
+        wire.push(domePoint(domeDirection(line * 45, (s / 24) * 90), base, height), domePoint(domeDirection(line * 45, ((s + 1) / 24) * 90), base, height))
       }
     }
     const dome = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), m.faint)
@@ -726,82 +603,53 @@ export class TransformerScene implements SceneModule {
     group.add(dome)
 
     const query = domeDirection(QUERY_STAR.azimuth, QUERY_STAR.elevation)
-    const star = new THREE.Mesh(new THREE.SphereGeometry(0.042, 20, 12), m.star)
-    star.position.copy(domePoint(query, base, height))
-    star.name = 'query-star'
-    group.add(star)
-    this.queryStar = star
+    this.queryStar = addMesh(group, new THREE.SphereGeometry(0.042, 20, 12), m.star, 'query-star', { pos: domePoint(query, base, height) })
 
     for (const [index, key] of KEY_STARS.entries()) {
       const direction = domeDirection(key.azimuth, key.elevation)
-      const keyStar = new THREE.Mesh(new THREE.SphereGeometry(0.018 + key.weight * 0.05, 16, 10), m.star)
-      keyStar.position.copy(domePoint(direction, base, height))
-      keyStar.name = `key-star:${index + 1}`
-      group.add(keyStar)
-
+      addMesh(group, new THREE.SphereGeometry(0.018 + key.weight * 0.05, 16, 10), m.star, `key-star:${index + 1}`, { pos: domePoint(direction, base, height) })
       const curve = new THREE.CatmullRomCurve3(greatCircle(query, direction, base, height))
       const segments = 48
-      const arc = new THREE.Mesh(
+      addMesh(
+        group,
         new THREE.TubeGeometry(curve, segments, 0.005 + key.weight * 0.016, 6, false),
-        new THREE.MeshBasicMaterial({
-          color: this.palette.accent,
-          transparent: true,
-          opacity: 0.35 + key.weight * 1.4,
-          toneMapped: false,
-        }),
+        new THREE.MeshBasicMaterial({ color: this.palette.accent, transparent: true, opacity: 0.35 + key.weight * 1.4, toneMapped: false }),
+        `attention-arc:${index + 1}`,
       )
-      arc.name = `attention-arc:${index + 1}`
-      group.add(arc)
-
-      // A brighter sleeve that runs along the arc while the token is read.
-      const pulse = new THREE.Mesh(
+      const pulse = addMesh(
+        group,
         new THREE.TubeGeometry(curve, segments, 0.008 + key.weight * 0.014, 6, false),
         new THREE.MeshBasicMaterial({ color: this.palette.ink, transparent: true, opacity: 0.9, toneMapped: false }),
+        `attention-pulse:${index + 1}`,
       )
-      pulse.name = `attention-pulse:${index + 1}`
       pulse.visible = false
-      group.add(pulse)
       this.pulses.push({ mesh: pulse, segments })
     }
   }
 
   private buildCore(group: THREE.Group, base: number, m: Materials): void {
     const coreY = base + 0.16
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.17, 48, 32), m.warm)
-    core.position.y = coreY
-    core.name = 'compute-core'
-    group.add(core)
+    addMesh(group, new THREE.SphereGeometry(0.17, 48, 32), m.warm, 'compute-core', { y: coreY })
     this.core = m.warm
-
-    // An armillary cage: two inclined hoops around the core.
     for (const [index, tilt] of [0.6, -0.6].entries()) {
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.006, 8, 96), m.steel)
-      hoop.position.y = coreY
-      hoop.rotation.set(Math.PI / 2 + tilt, 0, tilt * 0.6)
-      hoop.name = `core-hoop:${index + 1}`
-      group.add(hoop)
+      addMesh(group, new THREE.TorusGeometry(0.25, 0.006, 8, 96), m.steel, `core-hoop:${index + 1}`, {
+        y: coreY, rot: [Math.PI / 2 + tilt, 0, tilt * 0.6],
+      })
     }
-
-    // The expansion: sixteen radial vanes, the hidden width of the FFN.
     for (let vane = 0; vane < 16; vane += 1) {
       const angle = (vane / 16) * Math.PI * 2 + Math.PI / 16
       const height = 0.2 + (vane % 2) * 0.06
-      const blade = new THREE.Mesh(new RoundedBoxGeometry(0.46, height, 0.026, 1, 0.008), m.enamel)
-      blade.position.copy(radial(0.64, angle, base + height / 2))
-      blade.rotation.y = -angle
-      blade.name = `compute-vane:${vane + 1}`
-      group.add(blade)
+      addMesh(group, new RoundedBoxGeometry(0.46, height, 0.026, 1, 0.008), m.enamel, `compute-vane:${vane + 1}`, {
+        pos: radial(0.64, angle, base + height / 2), ry: -angle,
+      })
     }
   }
 
   private buildLogits(group: THREE.Group, base: number, rise: number, m: Materials): void {
-    // One bar per vocabulary entry shown, heights a fixed softmax-shaped
-    // distribution; the tallest is the token the sampler takes.
     const count = 28
     const logits = Array.from({ length: count }, (_, index) => Math.sin(index * 2.399) * 1.6 + Math.cos(index * 0.7) * 0.9)
     const winner = 5
     logits[winner] = 3.4
-    // A warm temperature, so the runners-up are visible beside the winner.
     const weights = logits.map((value) => Math.exp(value / 2.2))
     const peak = Math.max(...weights)
     const sampled = m.porcelain.clone()
@@ -812,14 +660,9 @@ export class TransformerScene implements SceneModule {
     for (let index = 0; index < count; index += 1) {
       const angle = FRONT + (index / count) * Math.PI * 2 - (winner / count) * Math.PI * 2
       const height = 0.04 + (rise - 0.05) * ((weights[index] ?? 0) / peak)
-      const bar = new THREE.Mesh(
-        new RoundedBoxGeometry(0.045, height, 0.075, 1, 0.012),
-        index === winner ? sampled : m.enamel,
-      )
-      bar.position.copy(radial(0.8, angle, base + height / 2))
-      bar.rotation.y = -angle
-      bar.name = index === winner ? 'sampled-logit' : `logit-bank:${index + 1}`
-      group.add(bar)
+      addMesh(group, new RoundedBoxGeometry(0.045, height, 0.075, 1, 0.012), index === winner ? sampled : m.enamel, index === winner ? 'sampled-logit' : `logit-bank:${index + 1}`, {
+        pos: radial(0.8, angle, base + height / 2), ry: -angle,
+      })
     }
   }
 
@@ -850,88 +693,47 @@ export class TransformerScene implements SceneModule {
   private buildFrame(ctx: SceneContext, layout: Map<string, DeckPlacement>, m: Materials): void {
     const frame = new THREE.Group()
     frame.name = 'assembly:frame'
-
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.035, 64), m.steel)
-    foot.position.y = FOOT_Y + 0.0175
-    foot.name = 'instrument-foot'
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, BASE_Y - FOOT_Y, 24), m.steel)
-    stem.position.y = (BASE_Y + FOOT_Y) / 2
-    stem.name = 'instrument-stem'
-
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(PLINTH_R, PLINTH_R, PLINTH_H, 128), m.enamel)
-    plinth.position.y = BASE_Y + PLINTH_H / 2
-    plinth.name = 'instrument-plinth'
-    const bezel = new THREE.Mesh(new THREE.TorusGeometry(PLINTH_R, 0.018, 10, 160), m.steel)
-    bezel.rotation.x = Math.PI / 2
-    bezel.position.y = BASE_Y + PLINTH_H
-    bezel.name = 'instrument-bezel'
-    frame.add(foot, stem, plinth, bezel)
-    const face = this.engraved(this.palette.accent, 0.5, 360)
-    if (face) {
-      const dial = new THREE.Mesh(
-        new THREE.CircleGeometry(PLINTH_R * 0.99, 128),
-        new THREE.MeshBasicMaterial({ map: face, transparent: true, depthWrite: false, toneMapped: false }),
-      )
-      dial.rotation.x = -Math.PI / 2
-      dial.position.y = BASE_Y + PLINTH_H + 0.0015
-      dial.name = 'instrument-dial'
-      frame.add(dial)
-    }
-
     const crown = crownY(layout)
     const railBottom = BASE_Y + PLINTH_H
-    const railTop = crown
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, railTop - railBottom, 12), m.steel)
-    rail.position.set(0, (railTop + railBottom) / 2, 0)
-    rail.name = 'central-signal-rail'
-    frame.add(rail)
 
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 12, 64), m.steel)
-    ring.rotation.x = Math.PI / 2
-    ring.position.y = crown
-    ring.name = 'instrument-crown'
-    const aperture = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 8, 48), m.porcelain)
-    aperture.rotation.x = Math.PI / 2
-    aperture.position.y = crown + CROWN_H / 2 - 0.02
-    aperture.name = 'crown-aperture'
-    const struts = new THREE.Group()
-    for (let strut = 0; strut < 3; strut += 1) {
-      const angle = (strut / 3) * Math.PI * 2
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6), m.steel)
-      rod.rotation.z = Math.PI / 2
-      rod.rotation.y = -angle
-      rod.position.copy(radial(0.08, angle, crown))
-      struts.add(rod)
+    addMesh(frame, new THREE.CylinderGeometry(0.42, 0.46, 0.035, 64), m.steel, 'instrument-foot', { y: FOOT_Y + 0.0175 })
+    addMesh(frame, new THREE.CylinderGeometry(0.05, 0.07, BASE_Y - FOOT_Y, 24), m.steel, 'instrument-stem', { y: (BASE_Y + FOOT_Y) / 2 })
+    addMesh(frame, new THREE.CylinderGeometry(PLINTH_R, PLINTH_R, PLINTH_H, 128), m.enamel, 'instrument-plinth', { y: BASE_Y + PLINTH_H / 2 })
+    addMesh(frame, new THREE.TorusGeometry(PLINTH_R, 0.018, 10, 160), m.steel, 'instrument-bezel', { y: railBottom, rx: Math.PI / 2 })
+    const face = this.engraved(this.palette.accent, 0.5, 360)
+    if (face) {
+      addMesh(
+        frame,
+        new THREE.CircleGeometry(PLINTH_R * 0.99, 128),
+        new THREE.MeshBasicMaterial({ map: face, transparent: true, depthWrite: false, toneMapped: false }),
+        'instrument-dial',
+        { y: railBottom + 0.0015, rx: -Math.PI / 2 },
+      )
     }
-    frame.add(ring, aperture, struts)
+    addMesh(frame, new THREE.CylinderGeometry(0.013, 0.013, crown - railBottom, 12), m.steel, 'central-signal-rail', { y: (crown + railBottom) / 2 })
+    addMesh(frame, new THREE.TorusGeometry(0.16, 0.022, 12, 64), m.steel, 'instrument-crown', { y: crown, rx: Math.PI / 2 })
+    addMesh(frame, new THREE.TorusGeometry(0.1, 0.008, 8, 48), m.porcelain, 'crown-aperture', { y: crown + CROWN_H / 2 - 0.02, rx: Math.PI / 2 })
+    const struts = new THREE.Group()
+    addSpokes(struts, 3, 0.08, 0.16, 0.006, crown, 0, m.steel)
+    frame.add(struts)
 
-    // Direction of travel, readable without motion: a porcelain chevron on
-    // the axis in every gap, pointing up.
-    let chevron = 0
     const ys = DECKS.map((deck) => placement(layout, deck.id))
     for (let index = 0; index < ys.length - 1; index += 1) {
       const below = ys[index] as DeckPlacement
       const above = ys[index + 1] as DeckPlacement
-      const gapMid = (below.top + (above.y - above.plate / 2)) / 2
-      chevron += 1
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.06, 20), m.porcelain)
-      cone.position.y = gapMid
-      cone.name = `direction-chevron:${chevron}`
-      frame.add(cone)
+      addMesh(frame, new THREE.ConeGeometry(0.034, 0.06, 20), m.porcelain, `direction-chevron:${index + 1}`, {
+        y: (below.top + (above.y - above.plate / 2)) / 2,
+      })
     }
 
-    // The token's whole path as a dashed engraving: from its tile, onto the
-    // axis, up through the crown.
     const path = journey()
-    const points = [path.start, new THREE.Vector3(0, path.start.y, 0), new THREE.Vector3(0, path.exitY, 0)]
     const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(points),
+      new THREE.BufferGeometry().setFromPoints([path.start, new THREE.Vector3(0, path.start.y, 0), new THREE.Vector3(0, path.exitY, 0)]),
       new THREE.LineDashedMaterial({ color: this.palette.accent, dashSize: 0.05, gapSize: 0.035, transparent: true, opacity: 0.7, toneMapped: false }),
     )
     line.computeLineDistances()
     line.name = '__signal-path'
     frame.add(line)
-
     ctx.root.add(frame)
     this.partGroups.set('__frame', [frame])
   }
@@ -941,40 +743,21 @@ export class TransformerScene implements SceneModule {
   private buildSignal(ctx: SceneContext, m: Materials): void {
     const signal = new THREE.Group()
     signal.name = '__signal'
-    const headMaterial = new THREE.MeshBasicMaterial({ color: this.palette.ink, transparent: true, toneMapped: false })
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.048, 24, 14), headMaterial)
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.048, 24, 14), new THREE.MeshBasicMaterial({ color: this.palette.ink, transparent: true, toneMapped: false }))
     head.name = 'signal-head'
     head.renderOrder = 2
-    // A fine ring around the head, the way an atlas marks a variable star.
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.1, 0.006, 6, 64),
-      new THREE.MeshBasicMaterial({ color: this.palette.accent, transparent: true, opacity: 0.8, toneMapped: false }),
-    )
-    halo.rotation.x = Math.PI / 2
-    head.add(halo)
-
-    const trail = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.03, 10, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, toneMapped: false }),
-      TRAIL,
-    )
+    addMesh(head, new THREE.TorusGeometry(0.1, 0.006, 6, 64), new THREE.MeshBasicMaterial({ color: this.palette.accent, transparent: true, opacity: 0.8, toneMapped: false }), '', { rx: Math.PI / 2 })
+    const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(0.03, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, toneMapped: false }), TRAIL)
     trail.name = 'signal-trail'
     trail.frustumCulled = false
     const plate = new THREE.Color(this.palette.plate)
     const accent = new THREE.Color(this.palette.accent)
-    for (let index = 0; index < TRAIL; index += 1) {
-      trail.setColorAt(index, accent.clone().lerp(plate, index / TRAIL))
-    }
-
+    for (let index = 0; index < TRAIL; index += 1) trail.setColorAt(index, accent.clone().lerp(plate, index / TRAIL))
     const twin = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 10), m.star)
     twin.name = 'signal-twin'
-
     signal.add(head, trail, twin)
     ctx.root.add(signal)
-    this.signal = signal
-    this.head = head
-    this.trail = trail
-    this.twin = twin
+    this.signal = signal; this.head = head; this.trail = trail; this.twin = twin
     this.partGroups.set('__signal', [signal])
     this.place(signalAt(this.time))
   }
@@ -982,41 +765,32 @@ export class TransformerScene implements SceneModule {
   private place(state: SignalState): void {
     if (!this.head || !this.trail || !this.twin) return
     this.head.position.set(state.main.x, state.main.y, state.main.z)
-    const material = this.head.material as THREE.MeshBasicMaterial
-    material.opacity = state.presence
+    ;(this.head.material as THREE.MeshBasicMaterial).opacity = state.presence
     this.head.scale.setScalar(0.4 + 0.6 * state.presence)
-
-    // Trail: the last positions, thinning out behind the head.
     this.history.unshift(this.head.position.clone())
     if (this.history.length > TRAIL * 2) this.history.length = TRAIL * 2
     const matrix = new THREE.Matrix4()
     for (let index = 0; index < TRAIL; index += 1) {
       const point = this.history[Math.min(index * 2, this.history.length - 1)] ?? this.head.position
       const scale = (1 - index / TRAIL) * state.presence
-      matrix.makeScale(scale, scale, scale).setPosition(point)
-      this.trail.setMatrixAt(index, matrix)
+      this.trail.setMatrixAt(index, matrix.makeScale(scale, scale, scale).setPosition(point))
     }
     this.trail.instanceMatrix.needsUpdate = true
-
     this.twin.visible = state.twin !== null
     if (state.twin) this.twin.position.set(state.twin.x, state.twin.y, state.twin.z)
-
     for (const { mesh, segments } of this.pulses) {
       mesh.visible = state.attention > 0
       if (!mesh.visible) continue
-      const geometry = mesh.geometry
-      const perSegment = (geometry.index?.count ?? 0) / segments
+      const perSegment = (mesh.geometry.index?.count ?? 0) / segments
       const head = Math.floor(smoother(state.attention) * segments)
-      const length = 10
-      const start = Math.max(0, head - length)
-      geometry.setDrawRange(start * perSegment, (Math.min(segments, head) - start) * perSegment)
+      const start = Math.max(0, head - 10)
+      mesh.geometry.setDrawRange(start * perSegment, (Math.min(segments, head) - start) * perSegment)
     }
     if (this.queryStar) this.queryStar.scale.setScalar(1 + 0.5 * Math.sin(Math.PI * state.attention))
     if (this.core) this.core.emissiveIntensity = 0.22 + 0.9 * state.core
     if (this.sampled) this.sampled.emissiveIntensity = 0.85 * state.sample
   }
 
-  /** Rest pose: no token, every mechanism at rest, the path still drawn. */
   private applyMotion(motion: boolean): void {
     if (this.signal) this.signal.visible = motion
     if (motion) return
@@ -1029,7 +803,6 @@ export class TransformerScene implements SceneModule {
 
   update(ctx: SceneContext, dt: number): boolean {
     if (!this.signal) return false
-    // Motion can be paused or reduced at any time, not only at build.
     this.applyMotion(ctx.motion)
     if (!ctx.motion) return false
     this.time = (this.time + dt) % JOURNEY_SECONDS
@@ -1037,7 +810,6 @@ export class TransformerScene implements SceneModule {
     return true
   }
 
-  /** Dim everything except the deck(s) a component lives on. */
   isolate(id: string | null): void {
     const targets = id === null ? null : new Set(isolationTargets(id))
     for (const [owner, objects] of this.partGroups) {
@@ -1063,13 +835,7 @@ export class TransformerScene implements SceneModule {
     this.textures = []
     this.partGroups.clear()
     this.pulses = []
-    this.signal = null
-    this.head = null
-    this.trail = null
-    this.twin = null
-    this.core = null
-    this.sampled = null
-    this.queryStar = null
+    this.signal = this.head = this.trail = this.twin = this.core = this.sampled = this.queryStar = null
     this.history.length = 0
   }
 }

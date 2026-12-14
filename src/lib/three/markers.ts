@@ -90,38 +90,31 @@ function outwardNormal(anchor: THREE.Vector3): THREE.Vector3 | null {
 function markerTexture(style: MarkerStyle, index: number, selected: boolean): THREE.CanvasTexture {
   const size = 256
   const c = document.createElement('canvas')
-  c.width = size
-  c.height = size
+  c.width = c.height = size
   const ctx = c.getContext('2d')
   if (ctx) {
     const r = size / 2
-    // The selected sprite is drawn 1.5x larger so the reticle fits around a
-    // disc that stays the same size on screen.
     const unit = selected ? r / 1.5 : r
-    // Porcelain disc with a fine ink bezel, like an enamel dial numeral.
-    ctx.beginPath()
-    ctx.arc(r, r, unit * 0.88, 0, Math.PI * 2)
-    ctx.fillStyle = style.porcelain
-    ctx.fill()
-    ctx.lineWidth = unit * 0.07
+    const circle = (rad: number, lw: number, fill?: string) => {
+      ctx.beginPath()
+      ctx.arc(r, r, rad, 0, Math.PI * 2)
+      if (fill) { ctx.fillStyle = fill; ctx.fill() }
+      ctx.lineWidth = lw
+      ctx.stroke()
+    }
     ctx.strokeStyle = style.ink
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(r, r, unit * 0.72, 0, Math.PI * 2)
-    ctx.lineWidth = unit * 0.02
-    ctx.stroke()
+    circle(unit * 0.88, unit * 0.07, style.porcelain)
+    circle(unit * 0.72, unit * 0.02)
 
     if (selected) {
-      // The reticle: an open ring broken at the cardinals, with crosshair ticks.
       ctx.strokeStyle = style.reticle
       ctx.lineWidth = r * 0.07
       ctx.lineCap = 'butt'
-      for (let quarter = 0; quarter < 4; quarter += 1) {
-        const start = quarter * Math.PI * 0.5 + 0.28
+      for (let q = 0; q < 4; q += 1) {
+        const angle = q * Math.PI * 0.5
         ctx.beginPath()
-        ctx.arc(r, r, r * 0.8, start, start + Math.PI * 0.5 - 0.56)
+        ctx.arc(r, r, r * 0.8, angle + 0.28, angle + Math.PI * 0.5 - 0.28)
         ctx.stroke()
-        const angle = quarter * Math.PI * 0.5
         ctx.beginPath()
         ctx.moveTo(r + Math.cos(angle) * r * 0.66, r + Math.sin(angle) * r * 0.66)
         ctx.lineTo(r + Math.cos(angle) * r * 0.99, r + Math.sin(angle) * r * 0.99)
@@ -189,28 +182,13 @@ export class MarkerLayer {
     for (const [index, spec] of specs.entries()) {
       const texture = markerTexture(this.style, index, false)
       const selectedTexture = markerTexture(this.style, index, true)
-      const material = new THREE.SpriteMaterial({
-        map: texture,
-        depthTest: true,
-        depthWrite: false,
-        toneMapped: false,
-        transparent: true,
-      })
+      const material = new THREE.SpriteMaterial({ map: texture, depthTest: true, depthWrite: false, toneMapped: false, transparent: true })
       const sprite = new THREE.Sprite(material)
-      // Constant screen size: scale is derived from FOV, never from distance.
       sprite.material.sizeAttenuation = false
       const anchor = new THREE.Vector3(...spec.position)
       sprite.position.copy(anchor)
       this.group.add(sprite)
-      this.markers.push({
-        spec,
-        sprite,
-        texture,
-        selectedTexture,
-        anchor,
-        outward: outwardNormal(anchor),
-        opacity: 1,
-      })
+      this.markers.push({ spec, sprite, texture, selectedTexture, anchor, outward: outwardNormal(anchor), opacity: 1 })
     }
   }
 

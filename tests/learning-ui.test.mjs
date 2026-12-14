@@ -6,15 +6,14 @@ import { mountThemeToggle } from '../src/lib/theme-client.ts'
 
 test('component scripts delegate to exported typed mount helpers', () => {
   const cases = [
-    ['src/components/TeachBack.astro', 'mountTeachBack'],
-    ['src/components/LessonQuiz.astro', 'mountLessonQuiz'],
-    ['src/layouts/Lesson.astro', 'mountLesson'],
-    ['src/components/ThemeToggle.astro', 'mountThemeToggle'],
+    ['src/lib/lesson-runtime.ts', 'mountTeachBack'],
+    ['src/lib/lesson-runtime.ts', 'mountLessonQuiz'],
+    ['src/lib/lesson-runtime.ts', 'mountLesson'],
+    ['src/lib/core-runtime.ts', 'mountThemeToggle'],
   ]
   for (const [relativePath, symbol] of cases) {
     const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
-    const match = source.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/u)
-    assert.ok(match && match[1].includes(symbol), `expected ${relativePath} to invoke ${symbol}`)
+    assert.ok(source.includes(symbol), `expected ${relativePath} to invoke ${symbol}`)
   }
 })
 
@@ -673,4 +672,88 @@ test('track pages stay unmarked when storage is unreadable', async () => {
   showProgressCounts([progress], storage, 'en')
   assert.equal(rows[0].dataset.complete, undefined)
   assert.equal(progress.hidden, true)
+})
+
+test('mini constellation figures stamp circles only for completed lessons', async () => {
+  const { markMiniConstellations } = await import('../src/lib/progress.ts')
+  const appended = []
+  let removed = 0
+  const stale = { remove: () => { removed += 1 } }
+  const svg = {
+    querySelectorAll: () => [stale],
+    appendChild: (node) => appended.push(node),
+  }
+  const figure = {
+    dataset: { m: '0.1 0.2 0.3' },
+    style: { getPropertyValue: (name) => (name === '--line' ? '0.5' : '') },
+    querySelector: (sel) => (sel === '.constellation__lines' ? svg : { getAttribute: () => 'M10 20 30 40 50 60' }),
+  }
+  const done = new Set(['ldd:complete:en:0.2'])
+  const storage = { getItem: (k) => (done.has(k) ? 'true' : null) }
+  markMiniConstellations([figure], storage, 'en', () => {
+    const attrs = {}
+    return { dataset: {}, setAttribute: (k, v) => { attrs[k] = v }, attrs }
+  })
+  assert.equal(removed, 1)
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].dataset.complete, 'true')
+  assert.deepEqual(appended[0].attrs, { cx: '30', cy: '40', r: '2.55' })
+})
+
+test('markCompleted injects accessible done note from ancestor data-done-label and honors data-progress-tpl', async () => {
+  const { markCompleted, showProgressCounts } = await import('../src/lib/progress.ts')
+  const ancestor = { dataset: { doneLabel: 'Completed on this device', progressTpl: ' · {n} of {m} complete' } }
+  const appended = []
+  let removed = 0
+  const rowA = {
+    dataset: { k: 'a' },
+    closest: (sel) => (sel === '[data-done-label]' ? ancestor : null),
+    querySelector: () => null,
+    appendChild: (node) => appended.push(node),
+  }
+  const staleMark = { remove: () => { removed += 1 }, textContent: '' }
+  const rowB = {
+    dataset: { k: 'b', complete: 'true' },
+    closest: (sel) => (sel === '[data-done-label]' ? ancestor : null),
+    querySelector: (sel) => (sel === '[data-done-mark]' ? staleMark : null),
+    appendChild: () => {},
+  }
+  const done = new Set(['ldd:complete:en:a'])
+  const storage = { length: 0, key: () => null, getItem: (k) => (done.has(k) ? 'true' : null) }
+  markCompleted([rowA, rowB], storage, 'en', () => ({ className: '', dataset: {}, textContent: null }))
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].className, 'visually-hidden')
+  assert.equal(appended[0].dataset.doneMark, 'true')
+  assert.equal(appended[0].textContent, 'Completed on this device')
+  assert.equal(rowB.dataset.complete, undefined)
+  assert.equal(removed, 1)
+
+  const output = { textContent: '' }
+  const progress = {
+    hidden: true,
+    dataset: { lessonIds: 'a b' },
+    style: { setProperty() {} },
+    closest: (sel) => (sel === '[data-progress-tpl]' ? ancestor : null),
+    querySelector: () => output,
+  }
+  showProgressCounts([progress], storage, 'en')
+  assert.equal(progress.hidden, false)
+  assert.equal(output.textContent, ' · 1 of 2 complete')
+
+  const outputScoped = { textContent: '' }
+  const scopeContainer = {
+    dataset: { progressTpl: '{n}/{m}' },
+    querySelector: (sel) => (sel === '[data-m]' ? { dataset: { m: 'a b' } } : null),
+    querySelectorAll: () => [],
+  }
+  const scopedProgress = {
+    hidden: true,
+    dataset: {},
+    style: { setProperty() {} },
+    closest: (sel) => (sel.includes('.catalog__row') || sel === '[data-progress-tpl]' ? scopeContainer : null),
+    querySelector: () => outputScoped,
+  }
+  showProgressCounts([scopedProgress], storage, 'en')
+  assert.equal(scopedProgress.hidden, false)
+  assert.equal(outputScoped.textContent, '1/2')
 })

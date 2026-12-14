@@ -93,10 +93,11 @@ test('every _headers line and rule count stays inside Cloudflare Static Assets l
 // teach-back hydrates before the lesson re-reads it.
 test('lesson pages run TeachBack and LessonQuiz before the Lesson layout script', () => {
   const lesson = readFileSync(join(DIST, 'lessons/4-transformer/4.1-attention-is-all-you-need-in-context/index.html'), 'utf8')
-  const order = [...lesson.matchAll(/<script type="module" src="\/_astro\/(\w+)\.astro_astro_type_script/gu)].map((m) => m[1])
-  const at = (name) => order.indexOf(name)
-  assert.ok(at('TeachBack') >= 0 && at('LessonQuiz') >= 0 && at('Lesson') >= 0, order.join(', '))
-  assert.ok(at('TeachBack') < at('Lesson') && at('LessonQuiz') < at('Lesson'), order.join(', '))
+  assert.match(lesson, /<script type="module" src="\/_astro\/Lesson\.astro_astro_type_script/u)
+  const runtime = readFileSync('src/lib/lesson-runtime.ts', 'utf8')
+  const pos = (fn) => runtime.indexOf(`${fn}()`)
+  assert.ok(pos('mountTeachBack') >= 0 && pos('mountLessonQuiz') >= 0 && pos('mountLesson') >= 0)
+  assert.ok(pos('mountTeachBack') < pos('mountLesson') && pos('mountLessonQuiz') < pos('mountLesson'))
 })
 
 test('generated headers enforce the security policy for built HTML', () => {

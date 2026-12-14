@@ -126,6 +126,10 @@ export default defineConfig({
         '.roadmap__done',
         '.track__back',
         '.track__next',
+        '.figure__kind',
+        '.figure__steps',
+        '.figure__filmstrip',
+        '.lesson-artifacts',
         // A lab's design-problem status lines change with the reader's input.
         '[data-kv-status]',
       ],
@@ -134,6 +138,8 @@ export default defineConfig({
 
   vite: {
     build: {
+      // Avoid emitting Vite's 2.3 KB br11 preload-helper on static pages.
+      modulePreload: false,
       // Surfaces accidental fat chunks; the real gate is scripts/bundle-budget.mjs.
       chunkSizeWarningLimit: 200,
       // Processed component scripts are emitted as files, never inlined. Vite's

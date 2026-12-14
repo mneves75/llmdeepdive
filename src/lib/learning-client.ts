@@ -21,11 +21,33 @@ interface CompletionDetail {
   valid: boolean
 }
 
+const VALID_SAMPLE = 'a '.repeat(45).trim()
+
 function isCompletionDetail(value: unknown): value is CompletionDetail {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
   return typeof record.lessonKey === 'string' && typeof record.valid === 'boolean'
 }
+
+const storeGet = (storage: Storage, key: string): string | null => {
+  try {
+    return storage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const storeSet = (storage: Storage, key: string, value: string): boolean => {
+  try {
+    storage.setItem(key, value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const isPrerendering = (doc: Document): boolean =>
+  (doc as Document & { prerendering?: boolean }).prerendering === true
 
 export function mountTeachBack(env: LearningDomEnv = {}): void {
   const doc = env.document ?? document
@@ -41,95 +63,45 @@ export function mountTeachBack(env: LearningDomEnv = {}): void {
     const count = root.querySelector<HTMLElement>('[data-count]')
     if (!lessonKey || !textarea || !statusText) continue
 
-    const isPt = root.closest('[lang="pt-BR"]') !== null
+    const msgs = root.dataset.m?.split('|')
+    const [saveErrMsg, metMsg, draftMsg, clearErrMsg] = [
+      msgs?.[0] ?? 'Could not save your explanation in this browser. The lesson will not be marked complete.',
+      msgs?.[1] ?? 'Your explanation met both requirements and was saved.',
+      msgs?.[2] ?? 'Draft saved in this browser.',
+      msgs?.[3] ?? 'Could not clear the saved answer in this browser.',
+    ]
     const storageKey = `ldd:teach-back:${lessonKey}`
     const waiting = statusText.textContent ?? ''
     let persisted = true
-
-    const readSaved = (): string => {
-      try {
-        return storage.getItem(storageKey) ?? ''
-      } catch {
-        return ''
-      }
-    }
-
-    textarea.value = readSaved()
+    textarea.value = storeGet(storage, storageKey) ?? ''
 
     const render = (): void => {
       const value = textarea.value
-      const characters = value.trim().length
-      const words = countWords(value)
-      const state = transitionLearning(initialLearningState(false), {
-        type: 'TEACH_BACK_INPUT',
-        text: value,
-      }).state
-      const meetsRequirement = state.teachBackValid
-
+      const { teachBackValid } = transitionLearning(initialLearningState(false), { type: 'TEACH_BACK_INPUT', text: value }).state
       if (count) {
         count.textContent = (count.dataset.template ?? '')
-          .replace('{c}', String(Math.min(characters, MIN_TEACH_BACK_CHARS)))
-          .replace('{w}', String(Math.min(words, MIN_TEACH_BACK_WORDS)))
-        count.dataset.met = String(meetsRequirement)
+          .replace('{c}', String(Math.min(value.trim().length, MIN_TEACH_BACK_CHARS)))
+          .replace('{w}', String(Math.min(countWords(value), MIN_TEACH_BACK_WORDS)))
+        count.dataset.met = String(teachBackValid)
       }
-
-      const valid = meetsRequirement && persisted
+      const valid = teachBackValid && persisted
       root.dataset.complete = String(valid)
       root.dataset.saveError = String(!persisted)
-
-      const message = !persisted
-        ? isPt
-          ? 'Não foi possível salvar sua explicação neste navegador. A aula não será marcada como concluída.'
-          : 'Could not save your explanation in this browser. The lesson will not be marked complete.'
-        : meetsRequirement
-          ? isPt
-            ? 'Sua explicação atingiu o mínimo e foi salva.'
-            : 'Your explanation met both requirements and was saved.'
-          : value.trim() === ''
-            ? waiting
-            : isPt
-              ? 'Rascunho salvo neste navegador.'
-              : 'Draft saved in this browser.'
+      const message = !persisted ? saveErrMsg : teachBackValid ? metMsg : value.trim() === '' ? waiting : draftMsg
       if (statusText.textContent !== message) statusText.textContent = message
       doc.dispatchEvent(new CustomEvt('ldd:teach-back', { detail: { lessonKey, valid } }))
     }
-
-    textarea.addEventListener('input', () => {
-      try {
-        storage.setItem(storageKey, textarea.value)
-        persisted = true
-      } catch {
-        persisted = false
-      }
-      render()
-    })
-
+    textarea.addEventListener('input', () => { persisted = storeSet(storage, storageKey, textarea.value); render() })
     if (clear) {
       clear.hidden = false
       clear.addEventListener('click', () => {
-        try {
-          storage.removeItem(storageKey)
-        } catch {
-          root.dataset.saveError = 'true'
-          statusText.textContent = isPt
-            ? 'Não foi possível apagar a resposta salva neste navegador.'
-            : 'Could not clear the saved answer in this browser.'
-          return
-        }
-        textarea.value = ''
-        persisted = true
-        render()
-        textarea.focus()
+        try { storage.removeItem(storageKey) }
+        catch { root.dataset.saveError = 'true'; statusText.textContent = clearErrMsg; return }
+        textarea.value = ''; persisted = true; render(); textarea.focus()
       })
     }
-
-    const hydrate = (): void => {
-      persisted = true
-      textarea.value = readSaved()
-      render()
-    }
-    if ((doc as Document & { prerendering?: boolean }).prerendering === true) {
-      doc.addEventListener('prerenderingchange', hydrate, { once: true })
+    if (isPrerendering(doc)) {
+      doc.addEventListener('prerenderingchange', () => { persisted = true; textarea.value = storeGet(storage, storageKey) ?? ''; render() }, { once: true })
     }
     render()
   }
@@ -149,27 +121,30 @@ export function mountLessonQuiz(env: LearningDomEnv = {}): void {
     const status = root.querySelector<HTMLElement>('[role="status"]')
     if (!lessonKey || !encodedAnswers || !button || !status) continue
 
+    const msgs = root.dataset.m?.split('|')
+    const copy = [
+      msgs?.[0] ?? 'Correct',
+      msgs?.[1] ?? 'Not yet — reread and try again',
+      msgs?.[2] ?? 'Answer every question before checking.',
+      msgs?.[3] ?? '{n} of {m} correct. Look again at the questions marked “Not yet”.',
+      msgs?.[4] ?? 'All answers are correct.',
+      msgs?.[5] ?? 'Correct, but this device could not save it. The lesson will not be marked complete.',
+    ] as const
+
     const parsed: unknown = JSON.parse(encodedAnswers)
     if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === 'number')) continue
     const correctAnswers: number[] = parsed
     const fieldsets = [...root.querySelectorAll<HTMLFieldSetElement>('fieldset')]
 
-    let passedBefore = false
     const syncExplanations = (): void => {
-      try {
-        passedBefore = storage.getItem(`ldd:quiz:${lessonKey}`) === 'true'
-      } catch {
-        passedBefore = false
-      }
+      const passedBefore = storeGet(storage, `ldd:quiz:${lessonKey}`) === 'true'
       for (const fieldset of fieldsets) {
         const explanation = fieldset.querySelector<HTMLDetailsElement>('[data-explanation]')
         if (explanation) explanation.hidden = !passedBefore
       }
     }
     syncExplanations()
-    if ((doc as Document & { prerendering?: boolean }).prerendering === true) {
-      doc.addEventListener('prerenderingchange', syncExplanations, { once: true })
-    }
+    if (isPrerendering(doc)) doc.addEventListener('prerenderingchange', syncExplanations, { once: true })
 
     for (const fieldset of fieldsets) {
       for (const input of fieldset.querySelectorAll<HTMLInputElement>('input')) {
@@ -189,7 +164,7 @@ export function mountLessonQuiz(env: LearningDomEnv = {}): void {
       })
       if (selected.includes(-1)) {
         const missingIndex = selected.indexOf(-1)
-        const base = root.dataset.missing ?? ''
+        const base = root.dataset.missing ?? copy[2]
         status.textContent = ''
         if (typeof raf === 'function') raf(() => { status.textContent = base })
         else status.textContent = base
@@ -202,7 +177,7 @@ export function mountLessonQuiz(env: LearningDomEnv = {}): void {
         if (right) rightCount += 1
         fieldset.dataset.result = right ? 'right' : 'wrong'
         const verdict = fieldset.querySelector<HTMLElement>('[data-verdict]')
-        if (verdict) verdict.textContent = (right ? root.dataset.right : root.dataset.wrong) ?? ''
+        if (verdict) verdict.textContent = right ? (root.dataset.right ?? copy[0]) : (root.dataset.wrong ?? copy[1])
         const explanation = fieldset.querySelector<HTMLDetailsElement>('[data-explanation]')
         if (explanation && right) {
           explanation.hidden = false
@@ -210,18 +185,14 @@ export function mountLessonQuiz(env: LearningDomEnv = {}): void {
         }
       })
       const correct = selected.length === correctAnswers.length && rightCount === correctAnswers.length
-      let persisted = false
-      try {
-        storage.setItem(`ldd:quiz:${lessonKey}`, String(correct))
-        persisted = true
-      } catch {
-        persisted = false
-      }
+      const persisted = storeSet(storage, `ldd:quiz:${lessonKey}`, String(correct))
       const valid = correct && persisted
       root.dataset.complete = String(valid)
       status.textContent = !correct
-        ? (root.dataset.summary ?? '').replace('{n}', String(rightCount)).replace('{m}', String(correctAnswers.length))
-        : (persisted ? root.dataset.passed : root.dataset.unsaved) ?? ''
+        ? (root.dataset.summary ?? copy[3]).replace('{n}', String(rightCount)).replace('{m}', String(correctAnswers.length))
+        : persisted
+          ? (root.dataset.passed ?? copy[4])
+          : (root.dataset.unsaved ?? copy[5])
       doc.dispatchEvent(new CustomEvt('ldd:quiz', { detail: { lessonKey, valid } }))
     })
   }
@@ -273,11 +244,10 @@ export function mountLesson(env: LearningDomEnv = {}): void {
       const frame = btn.closest<HTMLElement>('.figure__frame')
       const radios = frame ? [...frame.querySelectorAll<HTMLInputElement>('.figure__radio')] : []
       const nextPanel = frame?.querySelectorAll<HTMLElement>('.figure__panel')[radios.indexOf(target)]
-      const preferred = btn.classList.contains('figure__pager-btn--next')
-        ? (nextPanel?.querySelector<HTMLElement>('label.figure__pager-btn--next[for]') ??
-          nextPanel?.querySelector<HTMLElement>('label.figure__pager-btn[for]'))
-        : (nextPanel?.querySelector<HTMLElement>('label.figure__pager-btn:not(.figure__pager-btn--next)[for]') ??
-          nextPanel?.querySelector<HTMLElement>('label.figure__pager-btn[for]'))
+      const nextSel = btn.classList.contains('figure__pager-btn--next') ? '.figure__pager-btn--next' : ':not(.figure__pager-btn--next)'
+      const preferred =
+        nextPanel?.querySelector<HTMLElement>(`label.figure__pager-btn${nextSel}[for]`) ??
+        nextPanel?.querySelector<HTMLElement>('label.figure__pager-btn[for]')
       ;(preferred ?? target).focus()
     })
   }
@@ -285,10 +255,9 @@ export function mountLesson(env: LearningDomEnv = {}): void {
   const syllabusDrawer = doc.querySelectorAll<HTMLElement>('#syllabus')[0]
   if (syllabusDrawer && win?.matchMedia) {
     const wide = win.matchMedia('(min-width: 80rem)')
-    const closeOnWide = (): void => {
+    wide.addEventListener('change', () => {
       if (wide.matches && syllabusDrawer.matches(':popover-open')) syllabusDrawer.hidePopover()
-    }
-    wide.addEventListener('change', closeOnWide)
+    })
   }
 
   const railLinks = [...doc.querySelectorAll<HTMLAnchorElement>('[data-rail-link]')]
@@ -329,42 +298,20 @@ export function mountLesson(env: LearningDomEnv = {}): void {
     if (!lessonKey || !status) continue
     const locale = lessonKey.split(':')[0] ?? 'en'
 
-    const isPrerendering = (): boolean =>
-      (doc as Document & { prerendering?: boolean }).prerendering === true
-
-    const readQuiz = (): boolean => {
-      try {
-        return storage?.getItem(`ldd:quiz:${lessonKey}`) === 'true'
-      } catch {
-        return false
-      }
-    }
-
+    const readQuiz = (): boolean => (storage ? storeGet(storage, `ldd:quiz:${lessonKey}`) === 'true' : false)
     const readTeachBackDom = (): string =>
-      root.querySelector<HTMLElement>('[data-teach-back]')?.dataset.complete === 'true'
-        ? 'a '.repeat(45).trim()
-        : ''
+      root.querySelector<HTMLElement>('[data-teach-back]')?.dataset.complete === 'true' ? VALID_SAMPLE : ''
 
-    let state = initialLearningState(isPrerendering())
+    let state = initialLearningState(isPrerendering(doc))
 
     const applyEffects = (event: LearningEvent): void => {
       const next = transitionLearning(state, event)
       state = next.state
       for (const effect of next.effects) {
-        if (effect === 'writeLast') {
-          try {
-            storage?.setItem(
-              `ldd:last:${locale}`,
-              JSON.stringify({
-                id: root.dataset.lessonId,
-                path: root.dataset.lessonPath,
-                title: root.dataset.lessonTitle,
-                position: root.dataset.lessonPosition,
-              }),
-            )
-          } catch {
-            // Storage blocked: lesson still updates UI state without persistence.
-          }
+        if (effect === 'writeLast' && storage) {
+          storeSet(storage, `ldd:last:${locale}`, JSON.stringify({
+            id: root.dataset.lessonId, path: root.dataset.lessonPath, title: root.dataset.lessonTitle, position: root.dataset.lessonPosition,
+          }))
         } else if (effect === 'writeComplete' || effect === 'removeComplete') {
           try {
             if (!storage) throw new Error('Storage unavailable')
@@ -375,7 +322,6 @@ export function mountLesson(env: LearningDomEnv = {}): void {
           }
         }
       }
-
       root.dataset.complete = String(state.complete)
       const message = (state.complete ? status.dataset.completeText : status.dataset.incomplete) ?? ''
       const text = status.querySelector<HTMLElement>('[data-completion-text]')
@@ -383,38 +329,23 @@ export function mountLesson(env: LearningDomEnv = {}): void {
       if (CustomEvt) doc.dispatchEvent(new CustomEvt('ldd:progress'))
     }
 
-    applyEffects({
-      type: 'HYDRATE',
-      teachBackText: readTeachBackDom(),
-      quizCorrect: readQuiz(),
-      prerendering: isPrerendering(),
-    })
+    const hydrateAll = (prerendering: boolean): void => {
+      applyEffects({ type: 'HYDRATE', teachBackText: readTeachBackDom(), quizCorrect: readQuiz(), prerendering })
+    }
 
-    doc.addEventListener('ldd:teach-back', (event) => {
-      if (!CustomEvt || !(event instanceof CustomEvt) || !isCompletionDetail(event.detail) || event.detail.lessonKey !== lessonKey) return
-      applyEffects({
-        type: 'TEACH_BACK_INPUT',
-        text: event.detail.valid ? 'a '.repeat(45).trim() : '',
+    hydrateAll(isPrerendering(doc))
+
+    const listen = (name: string, map: (valid: boolean) => LearningEvent): void => {
+      doc.addEventListener(name, (event) => {
+        if (!CustomEvt || !(event instanceof CustomEvt) || !isCompletionDetail(event.detail) || event.detail.lessonKey !== lessonKey) return
+        applyEffects(map(event.detail.valid))
       })
-    })
-    doc.addEventListener('ldd:quiz', (event) => {
-      if (!CustomEvt || !(event instanceof CustomEvt) || !isCompletionDetail(event.detail) || event.detail.lessonKey !== lessonKey) return
-      applyEffects({ type: 'QUIZ_ANSWER', correct: event.detail.valid })
-    })
+    }
+    listen('ldd:teach-back', (valid) => ({ type: 'TEACH_BACK_INPUT', text: valid ? VALID_SAMPLE : '' }))
+    listen('ldd:quiz', (valid) => ({ type: 'QUIZ_ANSWER', correct: valid }))
 
     if (state.prerendering) {
-      doc.addEventListener(
-        'prerenderingchange',
-        () => {
-          applyEffects({
-            type: 'HYDRATE',
-            teachBackText: readTeachBackDom(),
-            quizCorrect: readQuiz(),
-            prerendering: false,
-          })
-        },
-        { once: true },
-      )
+      doc.addEventListener('prerenderingchange', () => hydrateAll(false), { once: true })
     }
   }
 }

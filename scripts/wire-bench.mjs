@@ -108,7 +108,7 @@ function posixJoin(base, rel) {
 
 function parseStaticJsImports(jsText, jsUrlPath) {
   const imports = []
-  const staticImportRe = /(?:import|export)\s*(?:[^;'"{}]*\s+from\s*)?(["'])(\.{1,2}\/[^"']+\.m?js)\1/g
+  const staticImportRe = /(?:import|export)\s*(?:[^;'"]*?\s*from\s*)?(["'])(\.{1,2}\/[^"']+\.m?js)\1/g
   for (const match of jsText.matchAll(staticImportRe)) {
     const rel = match[2]
     if (!rel) continue

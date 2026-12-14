@@ -61,88 +61,44 @@ export interface Card {
 
 const cardCopy = {
   en: {
-    homeHeadline: 'How LLMs actually work',
-    tracksHeadline: 'Learning tracks',
-    roadmapHeadline: 'AI Engineering Roadmap',
-    roadmapKicker: '16-level path & 100-day track',
-    exploreHeadline: 'Anatomy of an LLM',
-    exploreKicker: 'Interactive 3D explorer',
-    aboutHeadline: 'About llmdeepdive',
-    aboutKicker: 'Authorship, privacy & sources',
-    track: (n: string) => `Track ${n}`,
-    lesson: (n: string) => `Lesson ${n}`,
-    count: (tracks: number, lessons: number) => `${tracks} tracks · ${lessons} lessons`,
-    lessons: (n: number) => `${n} lessons`,
+    homeHeadline: 'How LLMs actually work', tracksHeadline: 'Learning tracks', roadmapHeadline: 'AI Engineering Roadmap',
+    roadmapKicker: '16-level path & 100-day track', exploreHeadline: 'Anatomy of an LLM', exploreKicker: 'Interactive 3D explorer',
+    aboutHeadline: 'About llmdeepdive', aboutKicker: 'Authorship, privacy & sources',
+    track: (n: string) => `Track ${n}`, lesson: (n: string) => `Lesson ${n}`,
+    count: (tracks: number, lessons: number) => `${tracks} tracks · ${lessons} lessons`, lessons: (n: number) => `${n} lessons`,
   },
   'pt-br': {
-    homeHeadline: 'Como os LLMs realmente funcionam',
-    tracksHeadline: 'Trilhas de aprendizagem',
-    roadmapHeadline: 'Roteiro de Engenharia de IA',
-    roadmapKicker: '16 níveis e trilha de 100 dias',
-    exploreHeadline: 'Anatomia de um LLM',
-    exploreKicker: 'Explorador 3D interativo',
-    aboutHeadline: 'Sobre o llmdeepdive',
-    aboutKicker: 'Autoria, privacidade e fontes',
-    track: (n: string) => `Trilha ${n}`,
-    lesson: (n: string) => `Aula ${n}`,
-    count: (tracks: number, lessons: number) => `${tracks} trilhas · ${lessons} aulas`,
-    lessons: (n: number) => `${n} aulas`,
+    homeHeadline: 'Como os LLMs realmente funcionam', tracksHeadline: 'Trilhas de aprendizagem', roadmapHeadline: 'Roteiro de Engenharia de IA',
+    roadmapKicker: '16 níveis e trilha de 100 dias', exploreHeadline: 'Anatomia de um LLM', exploreKicker: 'Explorador 3D interativo',
+    aboutHeadline: 'Sobre o llmdeepdive', aboutKicker: 'Autoria, privacidade e fontes',
+    track: (n: string) => `Trilha ${n}`, lesson: (n: string) => `Aula ${n}`,
+    count: (tracks: number, lessons: number) => `${tracks} trilhas · ${lessons} aulas`, lessons: (n: number) => `${n} aulas`,
   },
 } as const satisfies Record<Locale, unknown>
-
-const card = (fields: Omit<Card, 'alt'>): Card => ({
-  ...fields,
-  alt: `${fields.headline} — ${fields.kicker}. ${BRAND}`,
-})
-
-interface CourseSize {
-  tracks: number
-  lessons: number
+const card = (fields: Omit<Card, 'alt'>): Card => ({ ...fields, alt: `${fields.headline} — ${fields.kicker}. ${BRAND}` })
+interface CourseSize { tracks: number; lessons: number }
+interface CardSubject { id: string; title: string; tier: Tier }
+const localeCard = (locale: Locale, kickerKey: 'exploreKicker' | 'roadmapKicker' | 'aboutKicker', headlineKey: 'exploreHeadline' | 'roadmapHeadline' | 'aboutHeadline'): Card => {
+  const copy = cardCopy[locale]
+  return card({ kicker: copy[kickerKey], headline: copy[headlineKey], footer: ui[locale].tagline })
 }
-
-/** What a card needs from a lesson or track entry. */
-interface CardSubject {
-  id: string
-  title: string
-  tier: Tier
-}
-
 export function homeCard(locale: Locale, size: CourseSize): Card {
-  const copy = cardCopy[locale]
-  return card({ kicker: copy.count(size.tracks, size.lessons), headline: copy.homeHeadline, footer: ui[locale].tagline })
+  return card({ kicker: cardCopy[locale].count(size.tracks, size.lessons), headline: cardCopy[locale].homeHeadline, footer: ui[locale].tagline })
 }
-
 export function tracksCard(locale: Locale, size: CourseSize): Card {
-  const copy = cardCopy[locale]
-  return card({ kicker: copy.count(size.tracks, size.lessons), headline: copy.tracksHeadline, footer: ui[locale].tagline })
+  return card({ kicker: cardCopy[locale].count(size.tracks, size.lessons), headline: cardCopy[locale].tracksHeadline, footer: ui[locale].tagline })
 }
-
 export function trackCard(locale: Locale, { track, lessons }: { track: CardSubject; lessons: number }): Card {
   const copy = cardCopy[locale]
-  const kicker = `${copy.track(positionOf(track.id))} · ${copy.lessons(lessons)} · ${tierLabels[locale][track.tier]}`
-  return card({ kicker, headline: track.title, footer: ui[locale].tagline, tier: track.tier })
+  return card({ kicker: `${copy.track(positionOf(track.id))} · ${copy.lessons(lessons)} · ${tierLabels[locale][track.tier]}`, headline: track.title, footer: ui[locale].tagline, tier: track.tier })
 }
-
 export function lessonCard(locale: Locale, { lesson, track }: { lesson: CardSubject; track: CardSubject }): Card {
   const copy = cardCopy[locale]
-  const kicker = `${copy.track(positionOf(track.id))} · ${copy.lesson(positionOf(lesson.id))} · ${tierLabels[locale][lesson.tier]}`
-  return card({ kicker, headline: lesson.title, footer: track.title, tier: lesson.tier })
+  return card({ kicker: `${copy.track(positionOf(track.id))} · ${copy.lesson(positionOf(lesson.id))} · ${tierLabels[locale][lesson.tier]}`, headline: lesson.title, footer: track.title, tier: lesson.tier })
 }
-
-export function exploreCard(locale: Locale): Card {
-  const copy = cardCopy[locale]
-  return card({ kicker: copy.exploreKicker, headline: copy.exploreHeadline, footer: ui[locale].tagline })
-}
-
-export function roadmapCard(locale: Locale): Card {
-  const copy = cardCopy[locale]
-  return card({ kicker: copy.roadmapKicker, headline: copy.roadmapHeadline, footer: ui[locale].tagline })
-}
-
-export function aboutCard(locale: Locale): Card {
-  const copy = cardCopy[locale]
-  return card({ kicker: copy.aboutKicker, headline: copy.aboutHeadline, footer: ui[locale].tagline })
-}
+export const exploreCard = (locale: Locale): Card => localeCard(locale, 'exploreKicker', 'exploreHeadline')
+export const roadmapCard = (locale: Locale): Card => localeCard(locale, 'roadmapKicker', 'roadmapHeadline')
+export const aboutCard = (locale: Locale): Card => localeCard(locale, 'aboutKicker', 'aboutHeadline')
 
 // ── Structured data ─────────────────────────────────────────────────────────
 
@@ -178,9 +134,7 @@ export const authorNode: LdNode = {
   '@type': 'Person',
   '@id': AUTHOR_ID,
   name: AUTHOR_NAME,
-  jobTitle: 'Software, Data & AI Systems Engineer',
-  description:
-    'Three decades shipping production systems across banking, insurance, telecom, and government; now building native apps, public-data systems, AI products, and tools for coding agents.',
+  jobTitle: 'Software & AI Systems Engineer',
   url: `${SITE}/about/`,
   sameAs: [AUTHOR_URL, AUTHOR_GITHUB, AUTHOR_LINKEDIN, AUTHOR_X, COMMUNITY_CONHECENDO_IA],
 }

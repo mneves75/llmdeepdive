@@ -1,3 +1,5 @@
+import skyCssUrl from '../styles/sky-chart.css?url'
+import { ensureStylesheet } from './lazy-css'
 import { driveWebGLStage } from './machines/stage-driver'
 import { isWebGLAvailable } from './three/webgl'
 
@@ -49,6 +51,16 @@ function mountSkyStage(figure: HTMLElement): () => void {
   const toggle = figure.querySelector<HTMLInputElement>('[data-motion-toggle]')
   const labels = [...figure.querySelectorAll<HTMLElement>('[data-constellation-label]')]
   if (!canvas || !poster || !svg) return () => {}
+
+  const comet = svg.querySelector<SVGPathElement>('.sky__comet')
+  if (comet && !comet.getAttribute('d')) {
+    const route = [...svg.querySelectorAll<SVGPathElement>('[data-constellation-path]')]
+      .map((p) => p.getAttribute('d') ?? '')
+      .filter(Boolean)
+      .join(' ')
+      .replace(/ M/gu, ' ')
+    if (route) comet.setAttribute('d', route)
+  }
 
   let controller: Controller | null = null
   let disposed = false
@@ -117,6 +129,13 @@ function mountSkyStage(figure: HTMLElement): () => void {
   }
 }
 
-// One sky per page: a page has one WebGL context to spare, not one per chart.
-const first = document.querySelector<HTMLElement>('[data-sky-stage]')
-if (first) mountSkyStage(first)
+export function preloadSkyCss(): Promise<void> {
+  return ensureStylesheet(skyCssUrl)
+}
+
+/** Ensures sky-chart.css is loaded before measuring poster transition/animations and mounts the 3D sky. */
+export async function mountSky(figure: HTMLElement | null = document.querySelector<HTMLElement>('[data-sky-stage]')): Promise<() => void> {
+  if (!figure) return () => {}
+  await preloadSkyCss()
+  return mountSkyStage(figure)
+}

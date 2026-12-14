@@ -129,14 +129,12 @@ test('the home chart draws every lesson of its locale as a star', () => {
   }
 })
 
-test('the display face is preloaded and served from this origin', () => {
-  const home = homePages[0]
-  const preload = home.html.match(/<link\b[^>]*rel="preload"[^>]*as="font"[^>]*>/u)?.[0]
-  assert.ok(preload, 'home preloads the display face')
-  const href = preload.match(/href="([^"]+)"/u)?.[1] ?? ''
-  assert.ok(href.startsWith('/_astro/') && href.endsWith('.woff2'), `self-hosted woff2, got ${href}`)
-  assert.ok(existsSync(join(DIST, href)), `${href} exists in dist`)
-  assert.match(preload, /crossorigin/u, 'font preloads need crossorigin or the browser fetches twice')
+test('zero-network display typography ships no font preloads or .woff2 webfonts in dist', () => {
+  for (const page of homePages) {
+    assert.doesNotMatch(page.html, /<link\b[^>]*rel=["']preload["'][^>]*as=["']font["'][^>]*>/iu, `${page.route}: unexpected network font preload`)
+  }
+  const astroFiles = existsSync(join(DIST, '_astro')) ? readdirSync(join(DIST, '_astro')) : []
+  assert.deepEqual(astroFiles.filter((file) => file.endsWith('.woff2')), [], 'unexpected .woff2 webfont asset in dist/_astro/')
 })
 
 test('no stylesheet references a token the system no longer defines', () => {
