@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import ts from 'typescript'
+import { mountLesson, mountLessonQuiz, mountTeachBack } from '../src/lib/learning-client.ts'
+import { mountThemeToggle } from '../src/lib/theme-client.ts'
 
-function componentScript(relativePath) {
-  const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
-  const match = source.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/u)
-  assert.ok(match, `expected a client script in ${relativePath}`)
-  return ts.transpileModule(match[1], {
-    compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-}
-
-function execute(script, globals) {
-  const names = Object.keys(globals)
-  const values = Object.values(globals)
-  Function(...names, `"use strict";\n${script}`)(...values)
-}
+test('component scripts delegate to exported typed mount helpers', () => {
+  const cases = [
+    ['src/components/TeachBack.astro', 'mountTeachBack'],
+    ['src/components/LessonQuiz.astro', 'mountLessonQuiz'],
+    ['src/layouts/Lesson.astro', 'mountLesson'],
+    ['src/components/ThemeToggle.astro', 'mountThemeToggle'],
+  ]
+  for (const [relativePath, symbol] of cases) {
+    const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
+    const match = source.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/u)
+    assert.ok(match && match[1].includes(symbol), `expected ${relativePath} to invoke ${symbol}`)
+  }
+})
 
 function teachBackHarness({ savedAnswer = '', setItem, removeItem }) {
   const statusText = { textContent: 'Waiting for your explanation.' }
@@ -53,7 +53,7 @@ function teachBackHarness({ savedAnswer = '', setItem, removeItem }) {
     }
   }
 
-  execute(componentScript('src/components/TeachBack.astro'), {
+  mountTeachBack({
     CustomEvent,
     document,
     localStorage: {
@@ -166,7 +166,7 @@ function quizHarness({ answers, correct, stored = null, setItem }) {
     }
   }
 
-  execute(componentScript('src/components/LessonQuiz.astro'), {
+  mountLessonQuiz({
     CustomEvent,
     document: { querySelectorAll: () => [root], dispatchEvent: (event) => events.push(event) },
     localStorage: {
@@ -250,7 +250,7 @@ test('the lesson records completion for track pages and withdraws it', () => {
       this.detail = init?.detail
     }
   }
-  execute(componentScript('src/layouts/Lesson.astro'), {
+  mountLesson({
     CustomEvent,
     ResizeObserver: class {},
     document,
@@ -296,7 +296,7 @@ test('a prerendered lesson writes nothing until it is opened, then never withdra
   class CustomEvent {
     constructor(type, init) { this.type = type; this.detail = init?.detail }
   }
-  execute(componentScript('src/layouts/Lesson.astro'), {
+  mountLesson({
     CustomEvent,
     ResizeObserver: class {},
     document,
@@ -565,7 +565,7 @@ test('scroll wrappers are named focusable regions only while they overflow', () 
     addEventListener: () => {},
   }
 
-  execute(componentScript('src/layouts/Lesson.astro'), { HTMLElement: FakeHTMLElement, ResizeObserver, document })
+  mountLesson({ HTMLElement: FakeHTMLElement, ResizeObserver, document })
   notify([{ target: wide }, { target: narrow }])
 
   assert.equal(wide.getAttribute('role'), 'region')
@@ -600,7 +600,7 @@ function themeHarness({ stored, setItem }) {
   const store = new Map(stored === undefined ? [] : [['ldd-theme', stored]])
   const removed = []
   const windowListeners = new Map()
-  execute(componentScript('src/components/ThemeToggle.astro'), {
+  mountThemeToggle({
     document: { documentElement: root, querySelectorAll: () => [group] },
     localStorage: {
       getItem: (key) => store.get(key) ?? null,
