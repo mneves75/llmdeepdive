@@ -1286,8 +1286,8 @@ export const TRACK_7_FIGURES = {
     lesson: '7.1-what-actually-happens-when-you-hit-send',
     title: { en: 'One request from gateway to streamed tokens', 'pt-br': 'Uma requisição do gateway aos tokens em streaming' },
     caption: {
-      en: 'Watch why output tokens cost over 10× more than input tokens on the lesson’s illustrative 300-in / 500-out Workers AI request (Aug 2026 pricing: USD 0.45/M in, USD 3.20/M out).',
-      'pt-br': 'Veja por que tokens de saída custam mais de 10× mais que entrada na requisição ilustrativa de 300 entrada / 500 saída no Workers AI (preços ago/2026: USD 0,45/M entrada, USD 3,20/M saída).',
+      en: 'At the August 2026 example rates of USD 0.45 and USD 3.20 per million tokens, one output token costs about 7.1 times as much as one input token. With 300 in and 500 out, the output portion costs about 11.9 times as much as the input portion.',
+      'pt-br': 'Com os preços do exemplo de agosto de 2026, USD 0,45 e USD 3,20 por milhão de tokens, cada token de saída custa cerca de 7,1 vezes o preço de um token de entrada. Com 300 tokens de entrada e 500 de saída, o gasto com a saída é cerca de 11,9 vezes o da entrada.',
     },
     steps: [
       {
@@ -1321,16 +1321,16 @@ export const TRACK_7_FIGURES = {
         },
       },
       {
-        label: { en: 'Decode (500 passes)', 'pt-br': 'Decode (500 passagens)' },
+        label: { en: 'Decode (499 more passes)', 'pt-br': 'Decode (mais 499 passagens)' },
         caption: {
-          en: 'Generating a 500-token answer requires ~500 sequential target passes in baseline decoding — reading active weights every time.',
-          'pt-br': 'Gerar uma resposta de 500 tokens exige ~500 passagens sequenciais no decode padrão — lendo os pesos ativos a cada token.',
+          en: 'Prefill supplies the first prediction. With one token per step, another 499 passes produce a 500-token reply.',
+          'pt-br': 'O prefill fornece a primeira previsão. Com um token por passo, mais 499 passagens completam a resposta de 500 tokens.',
         },
         body: {
           kind: 'trace',
           subgoal: { en: 'Emit one token per pass while reusing stored prompt state', 'pt-br': 'Emitir um token por passagem reaproveitando o estado do prompt' },
           rows: [
-            { lane: { en: 'Autoregressive loop', 'pt-br': 'Loop autoregressivo' }, role: 'process', value: { en: '500 sequential passes (1 token appended per step)', 'pt-br': '500 passagens sequenciais (1 token anexado por passo)' }, pigment: 'caution', changed: true },
+            { lane: { en: 'Autoregressive loop', 'pt-br': 'Loop autoregressivo' }, role: 'process', value: { en: '1 from prefill + 499 from decode', 'pt-br': '1 do prefill + 499 do decode' }, pigment: 'caution', changed: true },
             { lane: { en: 'Output cost share', 'pt-br': 'Parcela de custo de saída' }, role: 'state', value: { en: 'USD 0.0016 (~92% of total USD 0.0017 request)', 'pt-br': 'USD 0,0016 (~92% do total de USD 0,0017)' }, pigment: 'danger', changed: true, meter: 92 },
           ],
         },
@@ -1385,8 +1385,8 @@ export const TRACK_7_FIGURES = {
       {
         label: { en: 'Cool to T=0.7', 'pt-br': 'Esfriar p/ T=0,7' },
         caption: {
-          en: 'Dividing every logit by 0.7 widens gaps before softmax, concentrating mass onto the top three tokens.',
-          'pt-br': 'Dividir cada logit por 0,7 amplia as diferenças antes do softmax, concentrando massa nos três primeiros tokens.',
+          en: 'Dividing by 0.7 widens the gaps between logits. Add the probabilities in order. Which token takes the running total to at least 80%?',
+          'pt-br': 'Dividir por 0,7 amplia as diferenças entre os logits. Some as probabilidades em ordem. Qual token faz a soma atingir ou ultrapassar 80%?',
         },
         body: {
           kind: 'trace',

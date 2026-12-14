@@ -153,6 +153,27 @@ export const QWEN = {
   weightsGbBf16: fact(54, 'GB', 'derived', '27e9 parameters x 2 B'),
 } as const satisfies Record<string, ModelFact>
 
+// Raw text, no chat template or special tokens. First eight bf16 coordinates
+// rounded to six decimal places. Reproduction: docs/audits/graphics.md.
+export const QWEN_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
+export const CODE_EMBEDDINGS = [
+  { piece: 'def', id: 727, values: [-0.006653, 0.012512, -0.008911, 0.022217, 0.001526, -0.022461, 0.019897, -0.013550] },
+  { piece: ' fib', id: 15336, values: [0.005615, -0.020386, 0.006836, 0.006073, 0.007263, -0.024536, 0.004211, 0.021729] },
+  { piece: '(n', id: 1393, values: [-0.000645, -0.008118, -0.037598, -0.010742, 0.028809, -0.000240, 0.012207, 0.017578] },
+  { piece: '):', id: 1590, values: [0.036865, -0.021484, 0.005707, -0.011230, -0.001907, 0.008728, 0.004456, 0.024780] },
+  { piece: ' return', id: 460, values: [0.022339, 0.016968, 0.003311, 0.012817, -0.009338, 0.008545, -0.040771, -0.007385] },
+] as const
+
+export const JOURNEY_TOKENS = {
+  en: [['The', 760], [' bee', 35997], ['keeper', 18291], [' makes', 3520]],
+  'pt-br': [['A', 32], [' ap', 1391], ['icult', 3737], ['ora', 6020], [' faz', 35839]],
+} as const
+
+export const CAPITAL_PROMPT_IDS = {
+  en: [760, 6511, 314, 9338, 369],
+  'pt-br': [32, 6511, 2899, 194830, 3825],
+} as const
+
 /**
  * The MoE counterfactual the MoE lessons work through.
  *

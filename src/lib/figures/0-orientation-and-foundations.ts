@@ -5,7 +5,7 @@
  * follow: a single large registry would collide on every concurrent lane.
  */
 import { formatNumber } from '~/lib/i18n'
-import { QWEN } from '~/lib/model-facts'
+import { CAPITAL_PROMPT_IDS, QWEN } from '~/lib/model-facts'
 import type { Figure, FigureStep, Localised } from './types'
 
 /** A Qwen fact formatted for each locale's prose (248,320 / 248.320). */
@@ -411,8 +411,8 @@ export const TRACK_0_FIGURES = {
               lane: { en: 'Tokenizer', 'pt-br': 'Tokenizer' },
               role: 'process',
               value: {
-                en: `maps pieces inside ${both(TOKENIZER_MAPPED_IDS).en} valid ids`,
-                'pt-br': `mapeia pedaços dentro de ${both(TOKENIZER_MAPPED_IDS)['pt-br']} ids válidos`,
+                en: `Plain text → [${CAPITAL_PROMPT_IDS.en.join(', ')}]`,
+                'pt-br': `Texto puro → [${CAPITAL_PROMPT_IDS['pt-br'].join(', ')}]`,
               },
               note: { en: 'Each id selects one 5,120-number row from the embedding table.', 'pt-br': 'Cada id seleciona uma linha de 5.120 números na tabela de embeddings.' },
               pigment: 'accent',

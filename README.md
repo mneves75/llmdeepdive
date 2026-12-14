@@ -214,9 +214,10 @@ pnpm content:parity && pnpm content:stubs && pnpm content:graph
 pnpm content:citations && pnpm content:assets && pnpm content:figures
 pnpm a11y:contrast && pnpm budget && pnpm privacy && pnpm audit --audit-level=high
 pnpm exec playwright install chromium webkit firefox && pnpm render:check
+pnpm graphics:check && pnpm verify:learning
 ```
 
-CI runs the same checks plus a full-history Gitleaks scan.
+The [graphics audit](docs/audits/graphics.md) explains how to reproduce the model samples and exercise every figure step in both languages. CI runs the same checks plus a full-history Gitleaks scan.
 
 Before adding a test, measure the target with
 [`cccc`](https://github.com/moznion/cccc), using `cccc --no-cache --min 0 <path>`.

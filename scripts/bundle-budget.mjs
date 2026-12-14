@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
-import { DIST_ROOT, displayPath, executableInlineScripts, fileSize, finish, objectField, readLessons, walkFiles } from './content-utils.mjs'
+import { DIST_ROOT, displayPath, executableInlineScripts, fileSize, finish, lessonRoutePath, objectField, readLessons, walkFiles } from './content-utils.mjs'
 
 const ROUTE_BUDGET_BYTES = 150 * 1024
 /**
@@ -68,17 +68,6 @@ function directScripts(html, file) {
 // src-only measurement silently under-reports every page — and a small enough
 // lab could escape its declared budget entirely. `executableInlineScripts`
 // leaves out JSON-LD, which is data, not JavaScript.
-
-// Maps a lesson source file to the exact route directory its HTML is built into,
-// as a path relative to dist/. Compare it for equality, never as a substring: the
-// en route "lessons/<track>/<id>" is itself a substring of the pt-br route
-// "pt-br/lessons/<track>/<id>", so a loose match charges every lab twice.
-function lessonRoutePath(lesson) {
-  const match = /lessons[\\/](en|pt-br)[\\/]([^\\/]+)[\\/](.+)\.mdx?$/u.exec(lesson.file)
-  if (!match) return ''
-  const [, locale, track, id] = match
-  return (locale === 'en' ? ['lessons', track, id] : ['pt-br', 'lessons', track, id]).join('/')
-}
 
 function dependencyGraph(entry) {
   const visited = new Set()

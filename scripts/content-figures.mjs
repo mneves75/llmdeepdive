@@ -15,9 +15,8 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { displayPath, finish, readLessons, stringField } from './content-utils.mjs'
+import { displayPath, figureIds, finish, readLessons, stringField } from './content-utils.mjs'
 
-const FIGURE_TAG = /<Figure\s+id="([^"]+)"\s*\/>/gu
 const REGISTRY_ID = /^\s*'?([a-z0-9][a-z0-9-]*)'?\s*:\s*\{$/u
 const LEDGER_ROOT = resolve(process.env.LLMDEEPDIVE_LEDGER_ROOT ?? 'docs/plans/0.19-pictures-and-the-browser-lab/ledger')
 const VALID_VERDICTS = new Set(['keep', 'clarify', 'restructure', 'rewrite'])
@@ -118,8 +117,7 @@ try {
   const usedByLesson = new Map()
   for (const lesson of lessons) {
     const used = new Set()
-    for (const match of lesson.body.matchAll(FIGURE_TAG)) {
-      const id = match[1]
+    for (const id of figureIds(lesson.body)) {
       used.add(id)
       if (!registry.has(id)) {
         failures.push(`${displayPath(lesson.file)}: <Figure id="${id}" /> is not in the registry`)

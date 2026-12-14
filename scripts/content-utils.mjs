@@ -148,6 +148,21 @@ export function readLessons() {
   })
 }
 
+// Maps a lesson source file to the exact route directory its HTML is built into,
+// as a path relative to dist/. Compare it for equality, never as a substring: the
+// en route "lessons/<track>/<id>" is itself a substring of the pt-br route
+// "pt-br/lessons/<track>/<id>", so a loose match charges every lab twice.
+export function lessonRoutePath(lesson) {
+  const match = /lessons[\\/](en|pt-br)[\\/]([^\\/]+)[\\/](.+)\.mdx?$/u.exec(lesson.file)
+  if (!match) return ''
+  const [, locale, track, id] = match
+  return (locale === 'en' ? ['lessons', track, id] : ['pt-br', 'lessons', track, id]).join('/')
+}
+
+export function figureIds(body) {
+  return Array.from(body.matchAll(/<Figure\s+id="([^"]+)"\s*\/>/gu), match => match[1])
+}
+
 export function wordCount(text) {
   return text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’_-]*/gu)?.length ?? 0
 }
