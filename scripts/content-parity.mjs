@@ -81,7 +81,7 @@ function readTrack(file) {
     const value = JSON.parse(readFileSync(file, 'utf8'))
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   } catch (error) {
-    throw new Error(displayPath(file) + ': invalid JSON: ' + (error instanceof Error ? error.message : String(error)))
+    throw new Error(displayPath(file) + ': invalid JSON: ' + (error instanceof Error ? error.message : String(error)), { cause: error })
   }
 }
 

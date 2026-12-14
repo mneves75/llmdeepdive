@@ -198,8 +198,7 @@ async function explorerFailures(browser, name, base) {
   // The chunk is held until the click and then aborted, which is what WebKit
   // and Firefox do themselves; Chromium would keep a held request pending
   // forever, which no real network does.
-  let release = () => {}
-  const released = new Promise((resolve) => { release = resolve })
+  const { promise: released, resolve: release } = Promise.withResolvers()
   const left = await openExplorer(browser, base, async (route) => {
     await released
     await route.abort('aborted').catch(() => {})
@@ -223,8 +222,7 @@ async function explorerFailures(browser, name, base) {
     await arrived
     await page.waitForTimeout(1000)
     await page.unroute(STAGE_CHUNK)
-    let releaseBack = () => {}
-    const heldBack = new Promise((resolve) => { releaseBack = resolve })
+    const { promise: heldBack, resolve: releaseBack } = Promise.withResolvers()
     if (selfTest) {
       await page.route(STAGE_CHUNK, async (route) => {
         await heldBack
@@ -254,8 +252,7 @@ async function explorerFailures(browser, name, base) {
   // marked as navigating, the chunk is cancelled, and a persisted `pageshow`
   // must reload into a document that boots, because Chromium and WebKit never
   // retry a module import that failed once in the same document.
-  let cancel = () => {}
-  const cancelled = new Promise((resolve) => { cancel = resolve })
+  const { promise: cancelled, resolve: cancel } = Promise.withResolvers()
   const restored = await openExplorer(browser, base, async (route) => {
     await cancelled
     await route.abort('aborted').catch(() => {})
@@ -608,8 +605,7 @@ async function figureMotionFailures(browser, name, base) {
 async function learningStudioFailures(browser, name, base) {
   const failures = []
   const delayed = await browser.newPage()
-  let resumeScripts
-  const held = new Promise((resolve) => { resumeScripts = resolve })
+  const { promise: held, resolve: resumeScripts } = Promise.withResolvers()
   try {
     await delayed.route('**/_astro/*.js', async (route) => {
       await held

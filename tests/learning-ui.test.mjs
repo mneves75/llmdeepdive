@@ -209,7 +209,7 @@ test('quiz explanations stay hidden until their own question is answered right',
   assert.deepEqual(quiz.fieldsets.map((f) => f.dataset.result), ['right', 'wrong'])
   assert.deepEqual(quiz.fieldsets.map((f) => f.verdict.textContent), ['Correct', 'Not yet'])
   assert.deepEqual(quiz.fieldsets.map((f) => f.explanation.hidden), [false, true])
-  assert.deepEqual(quiz.fieldsets.map((f) => f.explanation.open === true), [true, false])
+  assert.deepEqual(quiz.fieldsets.map((f) => f.explanation.open === true), [false, false])
   assert.equal(quiz.status.textContent, '1 of 2 correct.')
   assert.equal(quiz.root.dataset.complete, 'false')
   assert.deepEqual(quiz.writes, [['ldd:quiz:en:lesson', 'false']])

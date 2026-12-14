@@ -52,7 +52,7 @@ function parseScalar(raw, file, field) {
       return JSON.parse(value)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
-      throw new Error(displayPath(file) + ': cannot parse ' + field + ': ' + detail)
+      throw new Error(displayPath(file) + ': cannot parse ' + field + ': ' + detail, { cause: error })
     }
   }
   return value

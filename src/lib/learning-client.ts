@@ -179,10 +179,7 @@ export function mountLessonQuiz(env: LearningDomEnv = {}): void {
         const verdict = fieldset.querySelector<HTMLElement>('[data-verdict]')
         if (verdict) verdict.textContent = right ? (root.dataset.right ?? copy[0]) : (root.dataset.wrong ?? copy[1])
         const explanation = fieldset.querySelector<HTMLDetailsElement>('[data-explanation]')
-        if (explanation && right) {
-          explanation.hidden = false
-          explanation.open = true
-        }
+        if (explanation && right) explanation.hidden = false
       })
       const correct = selected.length === correctAnswers.length && rightCount === correctAnswers.length
       const persisted = storeSet(storage, `ldd:quiz:${lessonKey}`, String(correct))

@@ -30,6 +30,10 @@ export async function measureMainFlows(page, base, prefix, width, rows) {
     }
   }
   await go('/')
+  await measure('theme toggle', async () => {
+    await at('.masthead .theme label').nth(2).click()
+    await at('.masthead .theme label').nth(1).click()
+  }, ['.masthead', '.hero'])
   await at('.pipeline__tab').first().scrollIntoViewIfNeeded()
   await measure('pipeline', step(at('.pipeline__tab')), ['.pipeline__frame', '.pipeline__panels', '.mechanics'])
   await at('.mechanics__tab').first().scrollIntoViewIfNeeded()
@@ -77,6 +81,16 @@ export async function measureMainFlows(page, base, prefix, width, rows) {
   }
   await measure('quiz correct explanations', () => quiz.locator('button').click())
   if (await quiz.getAttribute('data-complete') !== 'true') throw new Error('Quiz did not persist completion')
+  await go('/lessons/9-hardware-and-infrastructure/9.3-kv-cache-sizing-and-memory-budgets/')
+  const kvUsable = at('[data-lab="kv-budget"] input[name="usable"]')
+  const kvCtx = at('[data-lab="kv-budget"] select[name="context"]')
+  await kvUsable.scrollIntoViewIfNeeded()
+  await measure('kv-budget edit', async () => {
+    await kvUsable.fill('48')
+    await kvCtx.selectOption('262144')
+    await kvCtx.selectOption('32768')
+    await kvUsable.fill(prefix ? '79,6' : '79.6')
+  }, ['[data-lab="kv-budget"] .lab__out', '[data-lab="kv-budget"] .lab__verdict', '[data-lab="kv-budget"] .lab__note'])
   await go('/explore/')
   await page.bringToFront()
   const journey = at('[data-token-journey]')
@@ -84,10 +98,27 @@ export async function measureMainFlows(page, base, prefix, width, rows) {
   await measure('token journey', step(journey.locator('label')), ['[data-token-journey]', '[data-explorer]'])
   await at('.stage__canvas-wrap').scrollIntoViewIfNeeded()
   await at('[data-stage-canvas]:not([hidden])').waitFor({ timeout: 45_000 })
-  const port = at('button.index__item[data-component]').nth(3)
-  await port.focus()
-  await measure('explorer port', async () => {
-    await port.press('Enter')
-    if (await port.getAttribute('aria-current') !== 'true') throw new Error('Port did not select')
-  }, ['.stage__canvas-wrap', '.detail__cta'])
+  await measure('explorer ports', async (checkpoint) => {
+    for (const idx of [3, 7, 10, 0]) {
+      const btn = at('button.index__item[data-component]').nth(idx)
+      await btn.focus()
+      await btn.press('Enter')
+      if (await btn.getAttribute('aria-current') !== 'true') throw new Error('Port ' + idx + ' did not select')
+      await checkpoint()
+    }
+  }, ['.stage__canvas-wrap', '.detail__cta', '.detail__system', '.detail__tagline', '.detail__summary', '.detail__facts-title', '.detail__facts', '.lenses', '#qwen-layers'])
+  const layerMap = at('#qwen-layers')
+  await layerMap.scrollIntoViewIfNeeded()
+  await measure('qwen layers and contexts', async (checkpoint) => {
+    await layerMap.locator('[data-move="1"]').click()
+    await checkpoint()
+    await layerMap.locator('[data-move="-1"]').click()
+    await checkpoint()
+    await layerMap.getByRole('slider').press('ArrowRight')
+    await checkpoint()
+    for (const choice of await layerMap.locator('.choices label').all()) {
+      await choice.click()
+      await checkpoint()
+    }
+  }, ['#qwen-layers .instrument', '#qwen-layers .memory', '#qwen-layers .values', '#qwen-layers .links'])
 }
