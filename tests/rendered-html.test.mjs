@@ -14,24 +14,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { ratio, token } from '../scripts/palette-tokens.mjs'
+import { distPages } from './helpers/dist-cache.mjs'
 
 const DIST = 'dist'
-
-function pages() {
-  const out = []
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir)) {
-      const full = join(dir, entry)
-      if (statSync(full).isDirectory()) walk(full)
-      else if (entry === 'index.html') {
-        const rel = relative(DIST, full).split(sep).slice(0, -1).join('/')
-        out.push({ route: rel ? `/${rel}/` : '/', html: readFileSync(full, 'utf8'), file: full })
-      }
-    }
-  }
-  walk(DIST)
-  return out
-}
+const pages = () => distPages(DIST)
 
 /**
  * Cloudflare drops a `_headers` line over 2,000 characters (Workers → Platform

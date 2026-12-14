@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { relative, sep } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { bilingualContentFailures } from './content-locale.mjs'
 import { readFileSync } from 'node:fs'
-import { displayPath, finish, hasField, objectArrayField, objectField, readLessons, scalarField, stringArrayField, stringField, TRACKS_ROOT, walkFiles } from './content-utils.mjs'
+import { displayPath, formatOutcome, hasField, isDirectRun, objectArrayField, objectField, printOutcome, readLessons, scalarField, stringArrayField, stringField, walkFiles } from './content-utils.mjs'
 
 const TRACK_EXTENSIONS = new Set(['.json'])
 
@@ -85,8 +85,11 @@ function readTrack(file) {
   }
 }
 
-try {
-  const lessons = readLessons()
+export function runContentParity(options = {}) {
+  try {
+    const contentRoot = resolve(options.contentRoot ?? process.env.LLMDEEPDIVE_CONTENT_ROOT ?? 'src/content')
+    const tracksRoot = resolve(contentRoot, 'tracks')
+    const lessons = options.lessons ?? readLessons(contentRoot)
   const failures = []
   const byLocale = new Map([['en', new Map()], ['pt-br', new Map()]])
   const quizPositions = new Map([['en', new Map()], ['pt-br', new Map()]])
@@ -142,11 +145,11 @@ try {
     }
   }
 
-  const trackFiles = walkFiles(TRACKS_ROOT, TRACK_EXTENSIONS)
-  if (trackFiles.length === 0) throw new Error(displayPath(TRACKS_ROOT) + ' contains no track files')
+  const trackFiles = walkFiles(tracksRoot, TRACK_EXTENSIONS)
+  if (trackFiles.length === 0) throw new Error(displayPath(tracksRoot) + ' contains no track files')
   const tracksByLocale = new Map([['en', new Map()], ['pt-br', new Map()]])
   for (const file of trackFiles) {
-    const parts = relative(TRACKS_ROOT, file).split(sep)
+    const parts = relative(tracksRoot, file).split(sep)
     const trackLocale = parts.shift() ?? ''
     const key = parts.join('/').replace(/\.json$/u, '')
     const localeEntries = tracksByLocale.get(trackLocale)
@@ -292,13 +295,18 @@ try {
     }
   }
 
-  finish(
-    'content:parity',
-    failures,
-    'en: ' + english.size + ' lessons/' + englishTracks.size + ' tracks; pt-br: '
-      + portuguese.size + ' lessons/' + portugueseTracks.size + ' tracks; correct option uniquely ' + cueSummary.join(', '),
-  )
-} catch (error) {
-  console.error('content:parity FAIL — ' + (error instanceof Error ? error.message : String(error)))
-  process.exitCode = 1
+    return formatOutcome(
+      'content:parity',
+      failures,
+      'en: ' + english.size + ' lessons/' + englishTracks.size + ' tracks; pt-br: '
+        + portuguese.size + ' lessons/' + portugueseTracks.size + ' tracks; correct option uniquely ' + cueSummary.join(', '),
+    )
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: 'content:parity FAIL — ' + (error instanceof Error ? error.message : String(error)), failures: [] }
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  const outcome = runContentParity()
+  if (printOutcome(outcome) !== 0) process.exitCode = 1
 }

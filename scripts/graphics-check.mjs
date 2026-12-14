@@ -87,33 +87,67 @@ const lessons = readLessons().map(lesson => ({
   path: '/' + lessonRoutePath(lesson) + '/',
   expected: figureIds(lesson.body).map(id => 'fig-' + id),
 }))
+const CONCURRENCY = Math.min(8, Math.max(1, lessons.length))
+
+async function checkWidth(width) {
+  const options = { viewport: { width, height: 900 }, reducedMotion: 'reduce', colorScheme: width === 320 ? 'dark' : 'light' }
+  const context = await browser.newContext({ ...options, javaScriptEnabled: false })
+  let widthFrames = 0
+  const widthFailures = []
+  let nextIndex = 0
+  try {
+    const workerCount = Math.min(CONCURRENCY, lessons.length)
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        const page = await context.newPage()
+        try {
+          while (nextIndex < lessons.length) {
+            const entry = lessons[nextIndex++]
+            if (!entry) break
+            const { path, expected } = entry
+            assert.ok((await page.goto(base + path)).ok(), path)
+            await page.evaluate(() => document.fonts.ready)
+            const result = await page.evaluate(inspectFrames)
+            assert.deepEqual(result.ids, expected, path)
+            widthFrames += result.frames
+            widthFailures.push(...result.failures.map((message) => `${width} ${path} ${message}`))
+          }
+        } finally {
+          await page.close()
+        }
+      }),
+    )
+
+    const explorePage = await context.newPage()
+    try {
+      await explorePage.goto(base + '/pt-br/explore/')
+      assert.equal(await explorePage.locator('#qwen-layers [data-mode]:visible').count(), 2)
+      assert.equal(await explorePage.locator('#qwen-layers input[type="range"]:visible').count(), 0)
+      await explorePage.locator('#qwen-layers .choices label').nth(2).click()
+      assert.deepEqual(await explorePage.locator('.readout:visible strong').allTextContents(), ['144 MiB', '144 MiB', '288 MiB'])
+    } finally {
+      await explorePage.close()
+    }
+  } finally {
+    await context.close()
+  }
+
+  const interactive = await browser.newPage(options)
+  try {
+    for (const prefix of ['', '/pt-br']) await inspectModel(interactive, base, prefix)
+  } finally {
+    await interactive.close()
+  }
+  return { widthFrames, widthFailures }
+}
+
 const browser = await chromium.launch()
 const server = await serveDist()
 const base = `http://127.0.0.1:${server.address().port}`
 try {
-  const failures = []
-  let frames = 0
-  for (const width of [320, 1280]) {
-    const options = { viewport: { width, height: 900 }, reducedMotion: 'reduce', colorScheme: width === 320 ? 'dark' : 'light' }
-    const page = await browser.newPage({ ...options, javaScriptEnabled: false })
-    for (const { path, expected } of lessons) {
-      assert.ok((await page.goto(base + path)).ok(), path)
-      await page.evaluate(() => document.fonts.ready)
-      const result = await page.evaluate(inspectFrames)
-      assert.deepEqual(result.ids, expected, path)
-      frames += result.frames
-      failures.push(...result.failures.map(message => `${width} ${path} ${message}`))
-    }
-    await page.goto(base + '/pt-br/explore/')
-    assert.equal(await page.locator('#qwen-layers [data-mode]:visible').count(), 2)
-    assert.equal(await page.locator('#qwen-layers input[type="range"]:visible').count(), 0)
-    await page.locator('#qwen-layers .choices label').nth(2).click()
-    assert.deepEqual(await page.locator('.readout:visible strong').allTextContents(), ['144 MiB', '144 MiB', '288 MiB'])
-    await page.close()
-    const interactive = await browser.newPage(options)
-    for (const prefix of ['', '/pt-br']) await inspectModel(interactive, base, prefix)
-    await interactive.close()
-  }
+  const widthResults = await Promise.all([320, 1280].map(checkWidth))
+  const frames = widthResults.reduce((sum, r) => sum + r.widthFrames, 0)
+  const failures = widthResults.flatMap((r) => r.widthFailures)
   assert.ok(frames > 0, 'no rendered frames found')
   assert.deepEqual(failures, [])
   console.log(`graphics OK · ${lessons.length} lesson routes × 2 widths · ${frames} frame checks · 64 layers and 5 contexts in both languages`)

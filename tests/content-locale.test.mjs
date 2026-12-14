@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
 import { bilingualContentFailures } from "../scripts/content-locale.mjs"
+import { runContentParity } from '../scripts/content-parity.mjs'
 
 function writeBilingualFixture(root, bodies) {
   for (const locale of ['en', 'pt-br']) {
@@ -21,11 +21,7 @@ function writeBilingualFixture(root, bodies) {
 }
 
 function runParity(contentRoot) {
-  return spawnSync(process.execPath, [resolve('scripts/content-parity.mjs')], {
-    cwd: process.cwd(),
-    env: { ...process.env, LLMDEEPDIVE_CONTENT_ROOT: contentRoot },
-    encoding: 'utf8',
-  })
+  return runContentParity({ contentRoot })
 }
 
 test('content parity rejects math drift and decimal points in pt-BR prose', () => {

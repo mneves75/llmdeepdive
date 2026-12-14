@@ -108,7 +108,7 @@ export interface DatasetElement {
 }
 
 export interface CountElement extends DatasetElement {
-  hidden: boolean
+  hidden: boolean | string
   textContent: string | null
   style: { setProperty(name: string, value: string): void }
   querySelector(selector: string): { textContent: string | null } | null

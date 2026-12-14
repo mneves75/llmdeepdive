@@ -9,29 +9,13 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { TRACK_17_FIGURES } from '../src/lib/figures/17-sandboxed-agent-execution.ts'
+import { distCss, distPages } from './helpers/dist-cache.mjs'
 
 const DIST = 'dist'
-
-function pages() {
-  const out = []
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir)) {
-      const full = join(dir, entry)
-      if (statSync(full).isDirectory()) walk(full)
-      else if (entry === 'index.html') {
-        const rel = relative(DIST, dir).split(sep).join('/')
-        out.push({ route: rel ? `/${rel}/` : '/', html: readFileSync(full, 'utf8') })
-      }
-    }
-  }
-  walk(DIST)
-  return out
-}
-
-const all = pages()
+const all = distPages(DIST)
 const lessonPages = all.filter((page) => /^\/(?:pt-br\/)?lessons\/[^/]+\/[^/]+\/$/u.test(page.route))
 const trackPages = all.filter((page) => /^\/(?:pt-br\/)?tracks\/[^/]+\/$/u.test(page.route))
 const homePages = all.filter((page) => page.route === '/' || page.route === '/pt-br/')
@@ -156,8 +140,7 @@ test('the display face is preloaded and served from this origin', () => {
 })
 
 test('no stylesheet references a token the system no longer defines', () => {
-  const astro = join(DIST, '_astro')
-  const css = readdirSync(astro).filter((name) => name.endsWith('.css')).map((name) => readFileSync(join(astro, name), 'utf8')).join('\n')
+  const css = distCss(DIST)
   const defined = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/giu)].map((match) => match[1]))
   const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/giu)].map((match) => match[1]))
   // Set inline by components through style="--x: …" attributes, or by script.
@@ -187,8 +170,7 @@ test('the teach-back and quiz keep their own state out of the progress pass', ()
 test('pausing the sky stops only its ambient motion, never the arrival', () => {
   // A wildcard pause froze the one-off arrival: paused within its first few
   // seconds, later constellations stayed undrawn and their links hidden.
-  const astro = join(DIST, '_astro')
-  const css = readdirSync(astro).filter((name) => name.endsWith('.css')).map((name) => readFileSync(join(astro, name), 'utf8')).join('\n')
+  const css = distCss(DIST)
   assert.ok(/data-motion-toggle\]:not\(:checked\)\)\s*\.sky__comet/u.test(css), 'the comet pauses with the toggle')
   // Astro scopes a bare `*` to the component's class alone (`.astro-xxxx`).
   const wildcard = /data-motion-toggle\]:not\(:checked\)\)\s*(?:\*|\.astro-[\w-]+)\s*\{/gu
@@ -227,8 +209,7 @@ test('a star fills only for its own lesson, never because an ancestor is complet
   // The lesson <article> carries data-complete="true" once the lesson is done;
   // a descendant selector would then fill every star inside it (prerequisites,
   // the plate, the syllabus) whether or not those lessons were completed.
-  const astro = join(DIST, '_astro')
-  const css = readdirSync(astro).filter((name) => name.endsWith('.css')).map((name) => readFileSync(join(astro, name), 'utf8')).join('\n')
+  const css = distCss(DIST)
   const loose = [...css.matchAll(/\[data-complete=["']?true["']?\]\s+\.star-mark/gu)]
   assert.deepEqual(loose.map((match) => match[0]), [], 'star marks must key on their own row ([data-complete] > .star-mark), not on any ancestor')
 })
@@ -252,8 +233,7 @@ test('scroll-driven animations keep their timeline out of the animation shorthan
   // view()` into `animation: linear both x view()`. Chromium rejects a
   // timeline inside the shorthand (it is a reset-only sub-property), so every
   // scroll-driven animation was silently dropped while all gates stayed green.
-  const astro = join(DIST, '_astro')
-  const css = readdirSync(astro).filter((name) => name.endsWith('.css')).map((name) => readFileSync(join(astro, name), 'utf8')).join('\n')
+  const css = distCss(DIST)
   const folded = [...css.matchAll(/animation:[^;}]*(?:view\(|scroll\(|\s--[a-z][\w-]*\s*(?:[;}]|$))/gu)].map((match) => match[0])
   assert.deepEqual(folded, [], 'a timeline must be set with animation-timeline, never inside the animation shorthand')
   assert.ok(/animation-timeline:\s*view\(\)/u.test(css), 'the build should still declare view() timelines')
