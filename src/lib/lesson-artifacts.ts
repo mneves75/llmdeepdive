@@ -42,3 +42,18 @@ export function lessonArtifacts(body: string | undefined, locale: Locale): Lesso
   }
   return out
 }
+
+const isDataKind = (kind: FigureKind): boolean => kind === 'plot' || kind === 'grid'
+
+export function lessonNeedsDataFigureCss(body: string | undefined): boolean {
+  if (!body) return false
+  for (const match of body.matchAll(FIGURE_TAG)) {
+    const id = match[1]
+    if (!id) continue
+    const figure = getFigure(id)
+    if (!figure) continue
+    if (figure.body && isDataKind(figure.body.kind)) return true
+    if (figure.steps?.some((step) => isDataKind(step.body.kind))) return true
+  }
+  return false
+}

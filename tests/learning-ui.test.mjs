@@ -1,22 +1,21 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import ts from 'typescript'
+import { mountLesson, mountLessonQuiz, mountTeachBack } from '../src/lib/learning-client.ts'
+import { mountThemeToggle } from '../src/lib/theme-client.ts'
 
-function componentScript(relativePath) {
-  const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
-  const match = source.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/u)
-  assert.ok(match, `expected a client script in ${relativePath}`)
-  return ts.transpileModule(match[1], {
-    compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-}
-
-function execute(script, globals) {
-  const names = Object.keys(globals)
-  const values = Object.values(globals)
-  Function(...names, `"use strict";\n${script}`)(...values)
-}
+test('component scripts delegate to exported typed mount helpers', () => {
+  const cases = [
+    ['src/lib/lesson-runtime.ts', 'mountTeachBack'],
+    ['src/lib/lesson-runtime.ts', 'mountLessonQuiz'],
+    ['src/lib/lesson-runtime.ts', 'mountLesson'],
+    ['src/lib/core-runtime.ts', 'mountThemeToggle'],
+  ]
+  for (const [relativePath, symbol] of cases) {
+    const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
+    assert.ok(source.includes(symbol), `expected ${relativePath} to invoke ${symbol}`)
+  }
+})
 
 function teachBackHarness({ savedAnswer = '', setItem, removeItem }) {
   const statusText = { textContent: 'Waiting for your explanation.' }
@@ -53,7 +52,7 @@ function teachBackHarness({ savedAnswer = '', setItem, removeItem }) {
     }
   }
 
-  execute(componentScript('src/components/TeachBack.astro'), {
+  mountTeachBack({
     CustomEvent,
     document,
     localStorage: {
@@ -166,7 +165,7 @@ function quizHarness({ answers, correct, stored = null, setItem }) {
     }
   }
 
-  execute(componentScript('src/components/LessonQuiz.astro'), {
+  mountLessonQuiz({
     CustomEvent,
     document: { querySelectorAll: () => [root], dispatchEvent: (event) => events.push(event) },
     localStorage: {
@@ -210,7 +209,7 @@ test('quiz explanations stay hidden until their own question is answered right',
   assert.deepEqual(quiz.fieldsets.map((f) => f.dataset.result), ['right', 'wrong'])
   assert.deepEqual(quiz.fieldsets.map((f) => f.verdict.textContent), ['Correct', 'Not yet'])
   assert.deepEqual(quiz.fieldsets.map((f) => f.explanation.hidden), [false, true])
-  assert.deepEqual(quiz.fieldsets.map((f) => f.explanation.open === true), [true, false])
+  assert.deepEqual(quiz.fieldsets.map((f) => f.explanation.open === true), [false, false])
   assert.equal(quiz.status.textContent, '1 of 2 correct.')
   assert.equal(quiz.root.dataset.complete, 'false')
   assert.deepEqual(quiz.writes, [['ldd:quiz:en:lesson', 'false']])
@@ -250,7 +249,7 @@ test('the lesson records completion for track pages and withdraws it', () => {
       this.detail = init?.detail
     }
   }
-  execute(componentScript('src/layouts/Lesson.astro'), {
+  mountLesson({
     CustomEvent,
     ResizeObserver: class {},
     document,
@@ -296,7 +295,7 @@ test('a prerendered lesson writes nothing until it is opened, then never withdra
   class CustomEvent {
     constructor(type, init) { this.type = type; this.detail = init?.detail }
   }
-  execute(componentScript('src/layouts/Lesson.astro'), {
+  mountLesson({
     CustomEvent,
     ResizeObserver: class {},
     document,
@@ -565,7 +564,7 @@ test('scroll wrappers are named focusable regions only while they overflow', () 
     addEventListener: () => {},
   }
 
-  execute(componentScript('src/layouts/Lesson.astro'), { HTMLElement: FakeHTMLElement, ResizeObserver, document })
+  mountLesson({ HTMLElement: FakeHTMLElement, ResizeObserver, document })
   notify([{ target: wide }, { target: narrow }])
 
   assert.equal(wide.getAttribute('role'), 'region')
@@ -600,7 +599,7 @@ function themeHarness({ stored, setItem }) {
   const store = new Map(stored === undefined ? [] : [['ldd-theme', stored]])
   const removed = []
   const windowListeners = new Map()
-  execute(componentScript('src/components/ThemeToggle.astro'), {
+  mountThemeToggle({
     document: { documentElement: root, querySelectorAll: () => [group] },
     localStorage: {
       getItem: (key) => store.get(key) ?? null,
@@ -673,4 +672,88 @@ test('track pages stay unmarked when storage is unreadable', async () => {
   showProgressCounts([progress], storage, 'en')
   assert.equal(rows[0].dataset.complete, undefined)
   assert.equal(progress.hidden, true)
+})
+
+test('mini constellation figures stamp circles only for completed lessons', async () => {
+  const { markMiniConstellations } = await import('../src/lib/progress.ts')
+  const appended = []
+  let removed = 0
+  const stale = { remove: () => { removed += 1 } }
+  const svg = {
+    querySelectorAll: () => [stale],
+    appendChild: (node) => appended.push(node),
+  }
+  const figure = {
+    dataset: { m: '0.1 0.2 0.3' },
+    style: { getPropertyValue: (name) => (name === '--line' ? '0.5' : '') },
+    querySelector: (sel) => (sel === '.constellation__lines' ? svg : { getAttribute: () => 'M10 20 30 40 50 60' }),
+  }
+  const done = new Set(['ldd:complete:en:0.2'])
+  const storage = { getItem: (k) => (done.has(k) ? 'true' : null) }
+  markMiniConstellations([figure], storage, 'en', () => {
+    const attrs = {}
+    return { dataset: {}, setAttribute: (k, v) => { attrs[k] = v }, attrs }
+  })
+  assert.equal(removed, 1)
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].dataset.complete, 'true')
+  assert.deepEqual(appended[0].attrs, { cx: '30', cy: '40', r: '2.55' })
+})
+
+test('markCompleted injects accessible done note from ancestor data-done-label and honors data-progress-tpl', async () => {
+  const { markCompleted, showProgressCounts } = await import('../src/lib/progress.ts')
+  const ancestor = { dataset: { doneLabel: 'Completed on this device', progressTpl: ' · {n} of {m} complete' } }
+  const appended = []
+  let removed = 0
+  const rowA = {
+    dataset: { k: 'a' },
+    closest: (sel) => (sel === '[data-done-label]' ? ancestor : null),
+    querySelector: () => null,
+    appendChild: (node) => appended.push(node),
+  }
+  const staleMark = { remove: () => { removed += 1 }, textContent: '' }
+  const rowB = {
+    dataset: { k: 'b', complete: 'true' },
+    closest: (sel) => (sel === '[data-done-label]' ? ancestor : null),
+    querySelector: (sel) => (sel === '[data-done-mark]' ? staleMark : null),
+    appendChild: () => {},
+  }
+  const done = new Set(['ldd:complete:en:a'])
+  const storage = { length: 0, key: () => null, getItem: (k) => (done.has(k) ? 'true' : null) }
+  markCompleted([rowA, rowB], storage, 'en', () => ({ className: '', dataset: {}, textContent: null }))
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].className, 'visually-hidden')
+  assert.equal(appended[0].dataset.doneMark, 'true')
+  assert.equal(appended[0].textContent, 'Completed on this device')
+  assert.equal(rowB.dataset.complete, undefined)
+  assert.equal(removed, 1)
+
+  const output = { textContent: '' }
+  const progress = {
+    hidden: true,
+    dataset: { lessonIds: 'a b' },
+    style: { setProperty() {} },
+    closest: (sel) => (sel === '[data-progress-tpl]' ? ancestor : null),
+    querySelector: () => output,
+  }
+  showProgressCounts([progress], storage, 'en')
+  assert.equal(progress.hidden, false)
+  assert.equal(output.textContent, ' · 1 of 2 complete')
+
+  const outputScoped = { textContent: '' }
+  const scopeContainer = {
+    dataset: { progressTpl: '{n}/{m}' },
+    querySelector: (sel) => (sel === '[data-m]' ? { dataset: { m: 'a b' } } : null),
+    querySelectorAll: () => [],
+  }
+  const scopedProgress = {
+    hidden: true,
+    dataset: {},
+    style: { setProperty() {} },
+    closest: (sel) => (sel.includes('.catalog__row') || sel === '[data-progress-tpl]' ? scopeContainer : null),
+    querySelector: () => outputScoped,
+  }
+  showProgressCounts([scopedProgress], storage, 'en')
+  assert.equal(scopedProgress.hidden, false)
+  assert.equal(outputScoped.textContent, '1/2')
 })

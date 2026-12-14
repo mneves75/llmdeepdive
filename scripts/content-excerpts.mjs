@@ -9,34 +9,34 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
-import { displayPath, finish, readLessons } from './content-utils.mjs'
+import { displayPath, formatOutcome, isDirectRun, printOutcome, readLessons } from './content-utils.mjs'
 
-const REPO_ROOT = resolve(process.env.LLMDEEPDIVE_REPO_ROOT ?? '.')
-const PROJECTS = [
-  resolve(REPO_ROOT, 'examples/agent-engineering'),
-  resolve(REPO_ROOT, 'examples/qwen-local-lab'),
-]
 const FENCE = /^```[^\n]*\n([\s\S]*?)^```/gmu
 const HEADER = /^(?:#|\/\/) file: (\S+)\s*$/u
 
-function isInsideProject(file) {
-  return PROJECTS.some((project) => {
+export function runContentExcerpts(options = {}) {
+  const repoRoot = resolve(options.repoRoot ?? process.env.LLMDEEPDIVE_REPO_ROOT ?? '.')
+  const projects = [
+    resolve(repoRoot, 'examples/agent-engineering'),
+    resolve(repoRoot, 'examples/qwen-local-lab'),
+  ]
+  const isInsideProject = (file) => projects.some((project) => {
     const inside = relative(project, file)
     return !inside.startsWith('..') && !inside.split(sep).includes('..') && resolve(project, inside) === file
   })
-}
 
-try {
-  const failures = []
-  let checked = 0
-  for (const lesson of readLessons()) {
-    for (const match of lesson.body.matchAll(FENCE)) {
-      const lines = (match[1] ?? '').replace(/\n$/u, '').split('\n')
-      const header = lines[0]?.match(HEADER)
-      if (!header) continue
-      checked += 1
-      const path = header[1] ?? ''
-      const file = resolve(REPO_ROOT, path)
+  try {
+    const failures = []
+    let checked = 0
+    const lessons = options.lessons ?? readLessons(options.contentRoot)
+    for (const lesson of lessons) {
+      for (const match of lesson.body.matchAll(FENCE)) {
+        const lines = (match[1] ?? '').replace(/\n$/u, '').split('\n')
+        const header = lines[0]?.match(HEADER)
+        if (!header) continue
+        checked += 1
+        const path = header[1] ?? ''
+        const file = resolve(repoRoot, path)
       if (!isInsideProject(file)) {
         failures.push(displayPath(lesson.file) + ': excerpt path ' + path + ' is outside examples/agent-engineering or examples/qwen-local-lab')
         continue
@@ -51,8 +51,13 @@ try {
       }
     }
   }
-  finish('content:excerpts', failures, checked + ' code excerpts match the examples project')
-} catch (error) {
-  console.error('content:excerpts FAIL — ' + (error instanceof Error ? error.message : String(error)))
-  process.exitCode = 1
+    return formatOutcome('content:excerpts', failures, checked + ' code excerpts match the examples project')
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: 'content:excerpts FAIL — ' + (error instanceof Error ? error.message : String(error)), failures: [] }
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  const outcome = runContentExcerpts()
+  if (printOutcome(outcome) !== 0) process.exitCode = 1
 }

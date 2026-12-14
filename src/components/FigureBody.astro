@@ -2,7 +2,7 @@
 /**
  * Draws one figure body. Split out of `Figure.astro` so the wrapper owns the
  * stepper, the caption and the accessibility contract, and this owns only the
- * four shapes.
+ * five shapes.
  *
  * `flow` and `stack` are ordered lists, because that is what they are — an <ol>
  * needs no ARIA at all. `grid` is a real <table> with row and column headers,
@@ -13,19 +13,19 @@
  */
 import { positionOn, ticksFor, seriesPath, binOf } from '~/lib/figures/geometry'
 import { formatNumber, type Locale } from '~/lib/i18n'
-import type { FigureBody, FigureStep, Localised, PlotSeries } from '~/lib/figures/types'
+import type { FigureAxis, FigureBody, FigureStep, Localised, PlotSeries } from '~/lib/figures/types'
 
 interface Props {
   body: FigureBody
   locale: Locale
-  /** Unique within the page; used to link the plot to its data table. */
-  idBase: string
+  gridScale?: { min: number; max: number }
 }
 
-const { body, locale, idBase } = Astro.props
+const { body, locale, gridScale } = Astro.props
 const t = (value: Localised): string => value[locale]
-const n = (value: number): string => formatNumber(locale, value)
-const nData = (value: number): string => formatNumber(locale, value, { maximumFractionDigits: 4 })
+const nData = (value: number): string => formatNumber(locale, value, { maximumSignificantDigits: 7 })
+const changedLabel = locale === 'pt-br' ? 'Em destaque' : 'In focus'
+const pigmentOf = (pigment: string | undefined): string | undefined => (pigment && pigment !== 'accent' ? pigment : undefined)
 
 const maskedLabel = locale === 'pt-br' ? 'bloqueado' : 'masked'
 const dataLabel = locale === 'pt-br' ? 'Ver os dados desta figura' : 'View this figure’s data'
@@ -67,16 +67,22 @@ const valueAt = (series: PlotSeries, x: number): number | null => {
   return mark ? mark.at[1] : null
 }
 
-const gridValues =
-  body.kind === 'grid' ? body.cells.flat().filter((v): v is number => v !== null) : []
-const gridMin = gridValues.length ? Math.min(...gridValues) : 0
-const gridMax = gridValues.length ? Math.max(...gridValues) : 1
+const marks = body.kind === 'plot'
+  ? body.series.flatMap(series => (series.marks ?? []).map(mark => ({ ...mark, pigment: series.pigment })))
+  : []
+const axisTitle = (axis: FigureAxis) =>
+  [t(axis.label), axis.unit && `(${axis.unit})`, axis.scale === 'log' && (locale === 'pt-br' ? '· escala log' : '· log scale')].filter(Boolean).join(' ')
+const numStr = (value: number, digits = 2): string => String(Number(value.toFixed(digits)))
+const coordinate = (value: number) => `${numStr(value * 100, 2)}%`
+const plotGridPath = body.kind === 'plot'
+  ? ticksFor(body.yAxis).map((tick) => `M0 ${numStr(100 - positionOn(body.yAxis, tick) * 100, 2)}h100`).join('')
+  : ''
 ---
 
 {body.kind === 'flow' && (
   <ol class="fig-flow">
-    {body.steps.map((step, index) => (
-      <li class="fig-flow__step" data-pigment={step.pigment ?? 'accent'} style={`--i: ${index}`}>
+    {body.steps.map((step) => (
+      <li class="fig-flow__step" data-pigment={pigmentOf(step.pigment)}>
         <span class="fig-flow__label">{t(step.label)}</span>
         {step.detail && <span class="fig-flow__detail">{t(step.detail)}</span>}
       </li>
@@ -88,19 +94,16 @@ const gridMax = gridValues.length ? Math.max(...gridValues) : 1
   /* An 'up' stack is drawn foundation-last, so its markup is too: reading
      order matches the picture, and `reversed` keeps item 1 the bottom layer. */
   <ol class="fig-stack" data-direction={body.direction} reversed={body.direction === 'up'}>
-    {(body.direction === 'up' ? [...body.steps].reverse() : body.steps).map((step, index) => {
+    {(body.direction === 'up' ? [...body.steps].reverse() : body.steps).map((step) => {
       const share = shareOf(body.steps, step)
       return (
-        <li class="fig-stack__band" data-pigment={step.pigment ?? 'accent'} style={`--i: ${index}`}>
-          <span class="fig-stack__bar" style={`--share: ${share === null ? 100 : share.toFixed(2)}%`}></span>
+        <li class="fig-stack__band" data-pigment={pigmentOf(step.pigment)}>
+          {share !== null && <span class="fig-stack__bar" style={`--share: ${share}%`}></span>}
           <span class="fig-stack__label">{t(step.label)}</span>
           {step.detail && <span class="fig-stack__detail">{t(step.detail)}</span>}
-          {/* The proportion is stated, not only drawn: a bar alone is not a number. */}
-          {/* A nonzero band rounded to "0%" contradicts both its bar and its
-              own detail text — the DeltaNet state is ~0.1% of the budget, not
-              nothing. Below half a percent, say so rather than lie. */}
+          {/* Never round a nonzero share down to zero. */}
           {share !== null && (
-            <span class="fig-stack__share">{share < 0.5 ? `<1%` : `${n(Math.round(share))}%`}</span>
+            <span class="fig-stack__share">{share > 0 && share < 0.05 ? (locale === 'pt-br' ? '<0,1%' : '<0.1%') : formatNumber(locale, share / 100, { style: 'percent', maximumFractionDigits: 1 })}</span>
           )}
         </li>
       )
@@ -109,6 +112,7 @@ const gridMax = gridValues.length ? Math.max(...gridValues) : 1
 )}
 
 {body.kind === 'grid' && (
+  <>
   <div class="fig-scroll" role="region" tabindex="0" aria-label={scrollLabel}>
     <table class="fig-grid">
       <thead>
@@ -119,49 +123,44 @@ const gridMax = gridValues.length ? Math.max(...gridValues) : 1
       </thead>
       <tbody>
         {body.rows.map((row, r) => (
-          <tr style={`--i: ${r}`}>
+          <tr>
             <th scope="row">{t(row)}</th>
             {body.columns.map((_, c) => {
               const cell = body.cells[r]?.[c] ?? null
               return cell === null
                 ? <td class="fig-grid__cell fig-grid__cell--masked"><span class="visually-hidden">{maskedLabel}</span><span aria-hidden="true">·</span></td>
-                : <td class="fig-grid__cell" data-bin={binOf(cell, gridMin, gridMax, body.bins)}>{n(cell)}</td>
+                : <td class="fig-grid__cell" data-bin={binOf(cell, gridScale!.min, gridScale!.max, body.bins)}>{nData(cell)}</td>
             })}
           </tr>
         ))}
       </tbody>
     </table>
   </div>
+  {gridScale && gridScale.max > gridScale.min && (
+    <div class="fig-grid__key">
+      {locale === 'pt-br' ? 'Escala' : 'Scale'} {nData(gridScale.min)}
+      <span aria-hidden="true">{Array.from({length: body.bins}, (_, i) => <i class="fig-grid__cell" data-bin={i}></i>)}</span>
+      {nData(gridScale.max)}
+      {body.cells.some(row => row.includes(null)) && <span class="fig-grid__cell--masked">{maskedLabel}</span>}
+    </div>
+  )}
+  </>
 )}
 
 {body.kind === 'plot' && (
   <div class="fig-plot">
     <div class="fig-plot__area">
       <svg class="fig-plot__svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {ticksFor(body.yAxis).map((tick) => (
-          <line x1="0" x2="100" y1={100 - positionOn(body.yAxis, tick) * 100} y2={100 - positionOn(body.yAxis, tick) * 100} class="fig-plot__grid" vector-effect="non-scaling-stroke" />
-        ))}
+        {plotGridPath && <path class="fig-plot__grid" d={plotGridPath} />}
         {body.series.map((series, index) => (
-          <path d={seriesPath(body.xAxis, body.yAxis, series.points)} class="fig-plot__line" data-pigment={series.pigment} data-series-index={index} vector-effect="non-scaling-stroke" />
+          <path d={seriesPath(body.xAxis, body.yAxis, series.points)} class="fig-plot__line" data-pigment={pigmentOf(series.pigment)} data-series-index={index} />
         ))}
       </svg>
-      {body.series.flatMap((series) =>
-        (series.marks ?? []).map((mark) => {
-          const x = positionOn(body.xAxis, mark.at[0]) * 100
-          // A mark centred on its point overflows the frame near either edge —
-          // and a label clipped by the figure border is a label the reader
-          // cannot finish. Anchor it inward instead of centring it there.
-          const anchor = x > 78 ? 'end' : x < 12 ? 'start' : 'center'
-          return (
-            <span
-              class="fig-plot__mark"
-              data-pigment={series.pigment}
-              data-anchor={anchor}
-              style={`--x: ${x.toFixed(2)}%; --y: ${(positionOn(body.yAxis, mark.at[1]) * 100).toFixed(2)}%`}
-            >{t(mark.label)}</span>
-          )
-        }),
-      )}
+      {marks.map((mark, i) => (
+        <span class="fig-plot__mark" aria-hidden="true" data-pigment={pigmentOf(mark.pigment)}
+          style={`--x: ${coordinate(positionOn(body.xAxis, mark.at[0]))}; --y: ${coordinate(positionOn(body.yAxis, mark.at[1]))}`}
+        >{String.fromCharCode(65 + i)}</span>
+      ))}
     </div>
 
     {/* Ticks are HTML, not SVG <text>: an <svg> with a viewBox scales its font
@@ -171,23 +170,35 @@ const gridMax = gridValues.length ? Math.max(...gridValues) : 1
         they printed straight through the axis titles. */}
     <div class="fig-plot__yticks" data-pagefind-ignore>
       {ticksFor(body.yAxis).map((tick) => (
-        <span style={`--pos: ${(positionOn(body.yAxis, tick) * 100).toFixed(2)}%`}>{n(tick)}</span>
+        <span style={`--pos: ${coordinate(positionOn(body.yAxis, tick))}`}>{nData(tick)}</span>
       ))}
     </div>
     <div class="fig-plot__xticks" data-pagefind-ignore>
       {ticksFor(body.xAxis).map((tick) => (
-        <span style={`--pos: ${(positionOn(body.xAxis, tick) * 100).toFixed(2)}%`}>{n(tick)}</span>
+        <span style={`--pos: ${coordinate(positionOn(body.xAxis, tick))}`}>{nData(tick)}</span>
       ))}
     </div>
 
-    <p class="fig-plot__axis fig-plot__axis--x">{t(body.xAxis.label)}{body.xAxis.unit ? ` (${body.xAxis.unit})` : ''}</p>
-    <p class="fig-plot__axis fig-plot__axis--y">{t(body.yAxis.label)}{body.yAxis.unit ? ` (${body.yAxis.unit})` : ''}</p>
+    <p class="fig-plot__axis fig-plot__axis--x">{axisTitle(body.xAxis)}</p>
+    <p class="fig-plot__axis fig-plot__axis--y">{axisTitle(body.yAxis)}</p>
 
     <ul class="fig-plot__legend">
       {body.series.map((series, index) => (
-        <li data-pigment={series.pigment} data-series-index={index}>{t(series.label)}</li>
+        <li data-pigment={pigmentOf(series.pigment)} data-series-index={index}>{t(series.label)}</li>
       ))}
     </ul>
+
+    {marks.length > 0 && (
+      <ol class="fig-plot__key">
+        {marks.map((mark, i) => (
+          <li data-pigment={pigmentOf(mark.pigment)}>
+            <span class="fig-plot__mark">{String.fromCharCode(65 + i)}</span>
+            <span>{t(mark.label)}</span>
+            <span data-numeric>x {nData(mark.at[0])} · y {nData(mark.at[1])}</span>
+          </li>
+        ))}
+      </ol>
+    )}
 
     {/* A one-line alt text cannot convey a curve. The disclosure table is the
         real accessible equivalent, and it is what makes the figure printable
@@ -198,8 +209,8 @@ const gridMax = gridValues.length ? Math.max(...gridValues) : 1
         <table class="fig-grid">
           <thead>
             <tr>
-              <th scope="col">{t(body.xAxis.label)}</th>
-              {body.series.map((series) => <th scope="col">{t(series.label)}</th>)}
+              <th scope="col">{axisTitle(body.xAxis)}</th>
+              {body.series.map((series) => <th scope="col">{t(series.label)}{body.yAxis.unit && ` (${body.yAxis.unit})`}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -229,23 +240,21 @@ const gridMax = gridValues.length ? Math.max(...gridValues) : 1
   <div class="fig-trace-wrap">
     {body.subgoal && <p class="fig-trace__subgoal">{t(body.subgoal)}</p>}
     <ol class="fig-trace">
-      {body.rows.map((row, index) => {
+      {body.rows.map((row) => {
         const meter = row.meter === undefined ? null : Math.max(0, Math.min(100, row.meter))
         return (
           <li
             class="fig-trace__row"
-            data-pigment={row.pigment ?? 'accent'}
-            data-role={row.role}
+            data-pigment={pigmentOf(row.pigment)}
             data-changed={row.changed ? '' : undefined}
-            style={`--i: ${index}`}
           >
-            <span class="fig-trace__lane">{t(row.lane)}</span>
+            <span class="fig-trace__lane">{t(row.lane)}{row.changed && <strong>{changedLabel}</strong>}</span>
             <span class="fig-trace__body">
               <span class="fig-trace__value">{t(row.value)}</span>
               {row.note && <span class="fig-trace__note">{t(row.note)}</span>}
               {meter !== null && (
                 <span class="fig-trace__meter" aria-hidden="true">
-                  <i style={`--share: ${meter.toFixed(1)}%`}></i>
+                  <i style={`--share:${Number(meter.toFixed(1))}%`}></i>
                 </span>
               )}
             </span>

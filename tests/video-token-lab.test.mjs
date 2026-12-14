@@ -1,35 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import ts from 'typescript'
 import { roundHalfEven, upToOneDecimal, videoTokens } from '../src/lib/lab-math.ts'
-
-// Lesson 10.1's lab. The harness below is copied from calculator-ui.test.mjs
-// rather than imported, because importing that file would register its tests
-// a second time.
-
-const LAB = 'src/components/labs/VideoTokenLab.astro'
-
-async function componentScript(relativePath) {
-  const source = readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8')
-  const match = source.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/u)
-  assert.ok(match, `expected a client script in ${relativePath}`)
-  const imports = {}
-  const componentUrl = new URL(`../${relativePath}`, import.meta.url)
-  for (const [, names, from] of match[1].matchAll(/^\s*import \{([^}]+)\} from '([^']+)'$/gmu)) {
-    const module = await import(new URL(`${from}.ts`, componentUrl).href)
-    for (const name of names.split(',').map((part) => part.trim())) imports[name] = module[name]
-  }
-  const body = match[1].replace(/^\s*import .*$/gmu, '')
-  const script = ts.transpileModule(body, {
-    compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  return { script, imports }
-}
-
-function execute(script, globals) {
-  Function(...Object.keys(globals), `"use strict";\n${script}`)(...Object.values(globals))
-}
+import { mount as mountVideoTokens } from '../src/lib/labs/videoTokens.ts'
 
 class FakeInput {
   tagName = 'INPUT'
@@ -86,8 +58,7 @@ function createForm({ controls, outputs, isPt = false }) {
 }
 
 async function run(form) {
-  const { script, imports } = await componentScript(LAB)
-  execute(script, { document: { querySelectorAll: () => [form] }, ...imports })
+  mountVideoTokens(form)
 }
 
 const WORKED = { seconds: 60, fps: 2, width: 512, height: 384, patch: 16, merge: 2, temporal: 2, context: 262144 }

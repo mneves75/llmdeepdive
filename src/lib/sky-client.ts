@@ -1,3 +1,6 @@
+import skyCssUrl from '../styles/sky-chart.css?url'
+import { ensureStylesheet } from './lazy-css'
+import { driveWebGLStage } from './machines/stage-driver'
 import { isWebGLAvailable } from './three/webgl'
 
 /**
@@ -14,28 +17,11 @@ import { isWebGLAvailable } from './three/webgl'
  * cross-fade (they are drawn identically) and the chart lifts onto its sphere.
  * Any failure leaves the poster exactly as it was.
  *
- * Leaving mid-load is handled exactly as `explorer-client.ts` does: WebKit and
- * Firefox reject an in-flight import when navigation starts, and that is the
- * visitor leaving, not a failure.
+ * Speculative prerendering is gated inside stage-driver.ts so a page
+ * hovered via Speculation Rules never probes WebGL or fetches Three.js.
  */
-
-/** The two Navigation API fields read here; TypeScript's DOM lib lacks the API. */
-interface NavigateEventFields extends Event {
-  readonly destination: { readonly sameDocument: boolean }
-  readonly downloadRequest: string | null
-}
 
 type Controller = import('./three/scenes/sky').SkyController
-
-/**
- * Resolves once the page is in front of the reader. A page the speculation
- * rules prerender on hover never probes WebGL or downloads three.js; it waits
- * for the click that activates it.
- */
-function whenActivated(): Promise<void> {
-  if ((document as Document & { prerendering?: boolean }).prerendering !== true) return Promise.resolve()
-  return new Promise((resolve) => document.addEventListener('prerenderingchange', () => resolve(), { once: true }))
-}
 
 /** Resolves once the page has loaded and the main thread is idle. */
 function whenIdle(): Promise<void> {
@@ -66,16 +52,18 @@ function mountSkyStage(figure: HTMLElement): () => void {
   const labels = [...figure.querySelectorAll<HTMLElement>('[data-constellation-label]')]
   if (!canvas || !poster || !svg) return () => {}
 
-  let controller: Controller | null = null
-  let torndown = false
-  let leaving = false
-  let interrupted = false
-  const cleanups: Array<() => void> = []
-  const on = (target: EventTarget | null, type: string, handler: EventListener): void => {
-    if (!target) return
-    target.addEventListener(type, handler)
-    cleanups.push(() => target.removeEventListener(type, handler))
+  const comet = svg.querySelector<SVGPathElement>('.sky__comet')
+  if (comet && !comet.getAttribute('d')) {
+    const route = [...svg.querySelectorAll<SVGPathElement>('[data-constellation-path]')]
+      .map((p) => p.getAttribute('d') ?? '')
+      .filter(Boolean)
+      .join(' ')
+      .replace(/ M/gu, ' ')
+    if (route) comet.setAttribute('d', route)
   }
+
+  let controller: Controller | null = null
+  let disposed = false
 
   /** Back to the server-rendered chart, as if no script had run. */
   const restorePoster = (): void => {
@@ -86,81 +74,68 @@ function mountSkyStage(figure: HTMLElement): () => void {
     delete figure.dataset.skyState
   }
 
-  const boot = async (): Promise<void> => {
-    await whenActivated()
-    if (torndown || !isWebGLAvailable()) return
-    await whenIdle()
-    if (torndown) return
-    const { mountSky } = await import('./three/scenes/sky')
-    if (torndown) return
-    await posterSettled(poster)
-    if (torndown) return
-
-    // The canvas must have a layout box before anything measures it; it is
-    // transparent until its first frame, so the poster still shows through.
-    figure.dataset.skyState = 'booting'
-    canvas.hidden = false
-    controller = mountSky({
-      figure,
-      canvas,
-      svg,
-      labels,
-      toggle,
-      onLost: restorePoster,
-      onFirstFrame: () => {
-        // `live` cross-fades the poster out (SkyChart's CSS); hiding it
-        // afterwards also stops its CSS animations.
-        figure.dataset.skyState = 'live'
-        const done = (): void => {
-          if (torndown || figure.dataset.skyState !== 'live') return
-          poster.hidden = true
-          controller?.begin()
-        }
-        // Always deferred: the first frame is drawn inside mountSky(), before
-        // `controller` is assigned, so a synchronous begin() would be lost.
-        const duration = Number.parseFloat(getComputedStyle(poster).transitionDuration) || 0
-        setTimeout(done, duration * 1000 + 60)
-      },
-    })
-  }
-
-  const io = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting) || controller) return
-    io.disconnect()
-    boot().catch((error: unknown) => {
-      if (torndown) return
-      restorePoster()
-      if (leaving) {
-        interrupted = true
-        return
+  const driver = driveWebGLStage({
+    observeTarget: figure,
+    sizeTarget: figure,
+    canvas,
+    isWebGLAvailable,
+    initialPaused: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+    loadModules: async () => {
+      await whenIdle()
+      const mod = await import('./three/scenes/sky')
+      await posterSettled(poster)
+      return mod
+    },
+    mount: ({ mountSky }) => {
+      figure.dataset.skyState = 'booting'
+      canvas.hidden = false
+      const mounted = mountSky({
+        figure,
+        canvas,
+        svg,
+        labels,
+        toggle,
+        onLost: restorePoster,
+        onFirstFrame: () => {
+          figure.dataset.skyState = 'live'
+          const done = (): void => {
+            if (disposed || figure.dataset.skyState !== 'live') return
+            poster.hidden = true
+            mounted.begin()
+          }
+          const duration = Number.parseFloat(getComputedStyle(poster).transitionDuration) || 0
+          setTimeout(done, duration * 1000 + 60)
+        },
+      })
+      controller = mounted
+      return {
+        dispose: () => {
+          disposed = true
+          mounted.dispose()
+          controller = null
+        },
       }
+    },
+    onRestorePoster: restorePoster,
+    onNoWebgl: () => {},
+    onError: (error) => {
       console.error('[sky] 3D sky failed to start:', error)
-    })
-  }, { rootMargin: '200px' })
-  io.observe(figure)
-  cleanups.push(() => io.disconnect())
-
-  const navigation = (window as Window & { navigation?: EventTarget }).navigation ?? null
-  on(navigation, 'navigate', (event) => {
-    const { destination, downloadRequest } = event as NavigateEventFields
-    if (!destination.sameDocument && downloadRequest === null) leaving = true
-  })
-  on(navigation, 'navigateerror', () => { leaving = false })
-  on(window, 'pageshow', (event) => {
-    leaving = false
-    // A failed module import is never retried in the same document; a page
-    // restored from the back/forward cache after one reloads instead.
-    if ((event as PageTransitionEvent).persisted && interrupted) location.reload()
+    },
   })
 
   return () => {
-    torndown = true
-    for (const cleanup of cleanups.splice(0)) cleanup()
-    controller?.dispose()
-    controller = null
+    disposed = true
+    driver.dispose()
   }
 }
 
-// One sky per page: a page has one WebGL context to spare, not one per chart.
-const first = document.querySelector<HTMLElement>('[data-sky-stage]')
-if (first) mountSkyStage(first)
+export function preloadSkyCss(): Promise<void> {
+  return ensureStylesheet(skyCssUrl)
+}
+
+/** Ensures sky-chart.css is loaded before measuring poster transition/animations and mounts the 3D sky. */
+export async function mountSky(figure: HTMLElement | null = document.querySelector<HTMLElement>('[data-sky-stage]')): Promise<() => void> {
+  if (!figure) return () => {}
+  await preloadSkyCss()
+  return mountSkyStage(figure)
+}

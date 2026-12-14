@@ -198,8 +198,7 @@ async function explorerFailures(browser, name, base) {
   // The chunk is held until the click and then aborted, which is what WebKit
   // and Firefox do themselves; Chromium would keep a held request pending
   // forever, which no real network does.
-  let release = () => {}
-  const released = new Promise((resolve) => { release = resolve })
+  const { promise: released, resolve: release } = Promise.withResolvers()
   const left = await openExplorer(browser, base, async (route) => {
     await released
     await route.abort('aborted').catch(() => {})
@@ -223,17 +222,26 @@ async function explorerFailures(browser, name, base) {
     await arrived
     await page.waitForTimeout(1000)
     await page.unroute(STAGE_CHUNK)
-    await page.goBack({ waitUntil: 'load' })
-    // Scroll restoration may return below the stage, which loads only in view.
-    await page.locator('[data-stage-canvas]').evaluate((canvas) => canvas.parentElement?.scrollIntoView({ block: 'center' }))
-    // The self-test gives the boot no time at all, so "did not boot" must be
-    // reported. (Withholding the scroll used to inject this; since 0.9 the
-    // stage sits in the first viewport and boots without one, and tampering
-    // with the page's own canvas destabilised the browser.)
-    const booted = await stageBoots(page, selfTest ? 1 : 15_000)
-    await page.waitForTimeout(1500)
-    if (left.logged.length) failures.push(`${name} /explore/: leaving mid-boot reported a stage failure: ${left.logged[0]}`)
-    if (!booted) failures.push(`${name} /explore/: coming back after leaving mid-boot did not boot the stage`)
+    const { promise: heldBack, resolve: releaseBack } = Promise.withResolvers()
+    if (selfTest) {
+      await page.route(STAGE_CHUNK, async (route) => {
+        await heldBack
+        await route.abort('aborted').catch(() => {})
+      })
+    }
+    try {
+      await page.goBack({ waitUntil: 'load' })
+      // Scroll restoration may return below the stage, which loads only in view.
+      await page.locator('[data-stage-canvas]').evaluate((canvas) => canvas.parentElement?.scrollIntoView({ block: 'center' }))
+      // In self-test mode STAGE_CHUNK stays held until cleanup so all engines deterministically fail to boot.
+      const booted = await stageBoots(page, selfTest ? 100 : 15_000)
+      await page.waitForTimeout(1500)
+      if (left.logged.length) failures.push(`${name} /explore/: leaving mid-boot reported a stage failure: ${left.logged[0]}`)
+      if (!booted) failures.push(`${name} /explore/: coming back after leaving mid-boot did not boot the stage`)
+    } finally {
+      await page.unroute(STAGE_CHUNK).catch(() => {})
+      releaseBack()
+    }
   } finally {
     release()
     await left.page.close()
@@ -244,8 +252,7 @@ async function explorerFailures(browser, name, base) {
   // marked as navigating, the chunk is cancelled, and a persisted `pageshow`
   // must reload into a document that boots, because Chromium and WebKit never
   // retry a module import that failed once in the same document.
-  let cancel = () => {}
-  const cancelled = new Promise((resolve) => { cancel = resolve })
+  const { promise: cancelled, resolve: cancel } = Promise.withResolvers()
   const restored = await openExplorer(browser, base, async (route) => {
     await cancelled
     await route.abort('aborted').catch(() => {})
@@ -383,44 +390,61 @@ async function checkEngine(name, base, allRoutes, wideFonts = false) {
   const label = wideFonts ? `${name}+wide-fonts` : name
   const failures = []
   try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 740 } })
-    const errors = []
-    page.on('pageerror', (error) => errors.push(error.message))
-    for (const route of allRoutes) {
-      errors.length = 0
-      await page.goto(base + route, { waitUntil: 'load' })
-      if (wideFonts) await page.addStyleTag({ content: WIDE_FONTS })
-      if (selfTest && route === allRoutes[0]) {
-        await page.evaluate(() => {
-          const wide = document.createElement('span')
-          wide.style.cssText = 'display: inline-block; inline-size: 2000px; block-size: 1px'
-          document.querySelector('main')?.prepend(wide)
-          // Each planted control and link must be reported on its own.
-          const planted = document.createElement('div')
-          planted.innerHTML = [
-            '<details><summary>Closed example</summary><button data-planted="closed-panel"><svg></svg></button></details>',
-            '<details open><summary>Open example</summary><button data-planted="open-panel"><svg></svg></button></details>',
-            '<button data-planted="icon"><svg width="16" height="16" aria-hidden="true"></svg></button>',
-            '<button data-planted="hidden-glyph"><span aria-hidden="true">×</span></button>',
-            '<p>Read <a href="#" style="text-decoration: none">planted direct link</a> first.</p>',
-            '<p>Read <em><a href="#" style="text-decoration: none">planted wrapped link</a></em> first.</p>',
-            '<select aria-label="Planted" style="inline-size: 6rem"><option>planted option label far too long to fit</option></select>',
-          ].join('')
-          document.querySelector('main')?.append(planted)
-        })
-      }
-      await settle(page)
-      for (const failure of [...await layoutFailures(page), ...errors.map((message) => `uncaught error: ${message}`)]) {
-        failures.push(`${label} ${route}: ${failure}`)
-      }
-    }
+    const concurrency = process.env.CI ? 3 : (name === 'chromium' ? 6 : 4)
+    const workerCount = Math.min(concurrency, Math.max(1, allRoutes.length))
+    let nextIndex = 0
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        const page = await browser.newPage({ viewport: { width: 320, height: 740 } })
+        const errors = []
+        page.on('pageerror', (error) => errors.push(error.message))
+        try {
+          while (nextIndex < allRoutes.length) {
+            const route = allRoutes[nextIndex++]
+            if (!route) break
+            errors.length = 0
+            await page.goto(base + route, { waitUntil: 'load' })
+            if (wideFonts) await page.addStyleTag({ content: WIDE_FONTS })
+            if (selfTest && route === allRoutes[0]) {
+              await page.evaluate(() => {
+                const wide = document.createElement('span')
+                wide.style.cssText = 'display: inline-block; inline-size: 2000px; block-size: 1px'
+                document.querySelector('main')?.prepend(wide)
+                // Each planted control and link must be reported on its own.
+                const planted = document.createElement('div')
+                planted.innerHTML = [
+                  '<details><summary>Closed example</summary><button data-planted="closed-panel"><svg></svg></button></details>',
+                  '<details open><summary>Open example</summary><button data-planted="open-panel"><svg></svg></button></details>',
+                  '<button data-planted="icon"><svg width="16" height="16" aria-hidden="true"></svg></button>',
+                  '<button data-planted="hidden-glyph"><span aria-hidden="true">×</span></button>',
+                  '<p>Read <a href="#" style="text-decoration: none">planted direct link</a> first.</p>',
+                  '<p>Read <em><a href="#" style="text-decoration: none">planted wrapped link</a></em> first.</p>',
+                  '<select aria-label="Planted" style="inline-size: 6rem"><option>planted option label far too long to fit</option></select>',
+                ].join('')
+                document.querySelector('main')?.append(planted)
+              })
+            }
+            await settle(page)
+            for (const failure of [...await layoutFailures(page), ...errors.map((message) => `uncaught error: ${message}`)]) {
+              failures.push(`${label} ${route}: ${failure}`)
+            }
+          }
+        } finally {
+          await page.close()
+        }
+      }),
+    )
     if (wideFonts) return failures
-    await page.setViewportSize({ width: 1280, height: 900 })
-    for (const route of BASELINE_ROUTES) {
-      await page.goto(base + route, { waitUntil: 'load' })
-      if (selfTest) await page.addStyleTag({ content: '.lesson .katex:not(.math-scroll) { display: inline-block !important; baseline-source: auto !important; overflow-x: auto !important; }' })
-      await settle(page)
-      for (const failure of await baselineFailures(page)) failures.push(`${name} ${route} @1280: ${failure}`)
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    try {
+      for (const route of BASELINE_ROUTES) {
+        await page.goto(base + route, { waitUntil: 'load' })
+        if (selfTest) await page.addStyleTag({ content: '.lesson .katex:not(.math-scroll) { display: inline-block !important; baseline-source: auto !important; overflow-x: auto !important; }' })
+        await settle(page)
+        for (const failure of await baselineFailures(page)) failures.push(`${name} ${route} @1280: ${failure}`)
+      }
+    } finally {
+      await page.close()
     }
     const explorer = await explorerFailures(browser, name, base)
     failures.push(...explorer.failures)
@@ -581,8 +605,7 @@ async function figureMotionFailures(browser, name, base) {
 async function learningStudioFailures(browser, name, base) {
   const failures = []
   const delayed = await browser.newPage()
-  let resumeScripts
-  const held = new Promise((resolve) => { resumeScripts = resolve })
+  const { promise: held, resolve: resumeScripts } = Promise.withResolvers()
   try {
     await delayed.route('**/_astro/*.js', async (route) => {
       await held
@@ -791,13 +814,15 @@ try {
   const checked = selfTest ? allRoutes.slice(0, 1) : allRoutes
 
   const failures = []
-  for (const engine of engines) failures.push(...await checkEngine(engine, base, checked))
-  if (engines.includes('chromium')) failures.push(...await checkEngine('chromium', base, checked, true))
+  const tasks = engines.map((engine) => checkEngine(engine, base, checked))
+  if (engines.includes('chromium')) tasks.push(checkEngine('chromium', base, checked, true))
+  for (const batch of await Promise.all(tasks)) failures.push(...batch)
+  const order = (list) => engines.filter((engine) => list.includes(engine))
   // An explorer check that ran nowhere would pass vacuously.
   if (explorerEngines.length === 0) failures.push('explorer: no engine had WebGL, so the stage lifecycle went unchecked')
-  const explorerNote = `explorer lifecycle in ${explorerEngines.join(', ') || 'no engine'}` +
-    (explorerRestoreUncovered.length ? ` (restore replay not coverable in ${explorerRestoreUncovered.join(', ')}: a reload keeps the failed module)` : '') +
-    `; scroll-linked figure motion in ${scrollLinkedEngines.join(', ') || 'no engine'}`
+  const explorerNote = `explorer lifecycle in ${order(explorerEngines).join(', ') || 'no engine'}` +
+    (explorerRestoreUncovered.length ? ` (restore replay not coverable in ${order(explorerRestoreUncovered).join(', ')}: a reload keeps the failed module)` : '') +
+    `; scroll-linked figure motion in ${order(scrollLinkedEngines).join(', ') || 'no engine'}`
 
   if (selfTest) {
     const expected = engines.flatMap((engine) => [

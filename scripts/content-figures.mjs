@@ -15,11 +15,9 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { displayPath, finish, readLessons, stringField } from './content-utils.mjs'
+import { displayPath, figureIds, formatOutcome, isDirectRun, printOutcome, readLessons, stringField } from './content-utils.mjs'
 
-const FIGURE_TAG = /<Figure\s+id="([^"]+)"\s*\/>/gu
 const REGISTRY_ID = /^\s*'?([a-z0-9][a-z0-9-]*)'?\s*:\s*\{$/u
-const LEDGER_ROOT = resolve(process.env.LLMDEEPDIVE_LEDGER_ROOT ?? 'docs/plans/0.19-pictures-and-the-browser-lab/ledger')
 const VALID_VERDICTS = new Set(['keep', 'clarify', 'restructure', 'rewrite'])
 
 /** Lab ids, so a figure id can never collide with one. See the note below. */
@@ -86,10 +84,12 @@ function registryIds() {
   return entries
 }
 
-try {
-  const failures = []
-  const lessons = readLessons()
-  if (lessons.length === 0) throw new Error('no lessons found — the corpus is missing')
+export function runContentFigures(options = {}) {
+  const ledgerRoot = resolve(options.ledgerRoot ?? process.env.LLMDEEPDIVE_LEDGER_ROOT ?? 'docs/plans/0.19-pictures-and-the-browser-lab/ledger')
+  try {
+    const failures = []
+    const lessons = options.lessons ?? readLessons(options.contentRoot)
+    if (lessons.length === 0) throw new Error('no lessons found — the corpus is missing')
 
   const registry = registryIds()
   const lessonIds = new Set(lessons.map((lesson) => lesson.id))
@@ -118,8 +118,7 @@ try {
   const usedByLesson = new Map()
   for (const lesson of lessons) {
     const used = new Set()
-    for (const match of lesson.body.matchAll(FIGURE_TAG)) {
-      const id = match[1]
+    for (const id of figureIds(lesson.body)) {
       used.add(id)
       if (!registry.has(id)) {
         failures.push(`${displayPath(lesson.file)}: <Figure id="${id}" /> is not in the registry`)
@@ -202,7 +201,7 @@ try {
   let triagedCount = 0
   let withFigureCount = 0
   for (const [track, trackLessons] of tracks) {
-    const ledgerFile = join(LEDGER_ROOT, `${track}.md`)
+    const ledgerFile = join(ledgerRoot, `${track}.md`)
     if (!existsSync(ledgerFile)) {
       failures.push(`track "${track}": missing triage ledger ${displayPath(ledgerFile)}`)
       continue
@@ -247,12 +246,17 @@ try {
     }
   }
 
-  finish(
-    'content:figures',
-    failures,
-    `${registry.size} figure(s) resolve against ${lessonIds.size} lesson id(s); ${triagedCount}/${lessonIds.size} triaged in ${tracks.size} track ledger(s) (${withFigureCount} with figures)`,
-  )
-} catch (error) {
-  console.error(`content:figures failed: ${error instanceof Error ? error.message : String(error)}`)
-  process.exit(1)
+    return formatOutcome(
+      'content:figures',
+      failures,
+      `${registry.size} figure(s) resolve against ${lessonIds.size} lesson id(s); ${triagedCount}/${lessonIds.size} triaged in ${tracks.size} track ledger(s) (${withFigureCount} with figures)`,
+    )
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: `content:figures failed: ${error instanceof Error ? error.message : String(error)}`, failures: [] }
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  const outcome = runContentFigures()
+  if (printOutcome(outcome) !== 0) process.exit(1)
 }

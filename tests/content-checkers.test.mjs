@@ -2,23 +2,25 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { runAssetsExist } from '../scripts/assets-exist.mjs'
+import { runContentCitations } from '../scripts/content-citations.mjs'
+import { runContentFigures } from '../scripts/content-figures.mjs'
+import { runContentGraph } from '../scripts/content-graph.mjs'
+import { runContentParity } from '../scripts/content-parity.mjs'
+import { runContentStubs } from '../scripts/content-stubs.mjs'
 
-const CHECKERS = [
-  'content-parity.mjs',
-  'content-stubs.mjs',
-  'content-graph.mjs',
-  'content-citations.mjs',
-  'assets-exist.mjs',
-]
+const RUNNERS = {
+  'content-parity.mjs': runContentParity,
+  'content-stubs.mjs': runContentStubs,
+  'content-graph.mjs': runContentGraph,
+  'content-citations.mjs': runContentCitations,
+  'assets-exist.mjs': runAssetsExist,
+}
+const CHECKERS = Object.keys(RUNNERS)
 
 function runChecker(name, contentRoot) {
-  return spawnSync(process.execPath, [resolve('scripts', name)], {
-    cwd: process.cwd(),
-    env: { ...process.env, LLMDEEPDIVE_CONTENT_ROOT: contentRoot },
-    encoding: 'utf8',
-  })
+  return RUNNERS[name]({ contentRoot })
 }
 
 test('content checkers fail closed when the lesson corpus is missing', () => {
@@ -128,11 +130,7 @@ test('content parity rejects structural lesson and track drift across locales', 
 test('content:figures fails closed when a track ledger or lesson triage row is missing', () => {
   const emptyLedgers = mkdtempSync(join(tmpdir(), 'llmdeepdive-empty-ledgers-'))
   try {
-    const missingLedger = spawnSync(process.execPath, [resolve('scripts', 'content-figures.mjs')], {
-      cwd: process.cwd(),
-      env: { ...process.env, LLMDEEPDIVE_LEDGER_ROOT: emptyLedgers },
-      encoding: 'utf8',
-    })
+    const missingLedger = runContentFigures({ ledgerRoot: emptyLedgers })
     assert.notEqual(missingLedger.status, 0, 'content:figures passed with missing track ledgers')
     assert.match(missingLedger.stderr, /missing triage ledger/u)
 
@@ -140,11 +138,7 @@ test('content:figures fails closed when a track ledger or lesson triage row is m
       join(emptyLedgers, '0-orientation-and-foundations.md'),
       '| Lesson | Verdict | Obstacle | Figure | What changed | Facts checked |\n| --- | --- | --- | --- | --- | --- |\n| 0.1-what-is-a-language-model | bogus | none | none | none | none |\n',
     )
-    const badRow = spawnSync(process.execPath, [resolve('scripts', 'content-figures.mjs')], {
-      cwd: process.cwd(),
-      env: { ...process.env, LLMDEEPDIVE_LEDGER_ROOT: emptyLedgers },
-      encoding: 'utf8',
-    })
+    const badRow = runContentFigures({ ledgerRoot: emptyLedgers })
     assert.notEqual(badRow.status, 0, 'content:figures passed with invalid verdict and missing lesson rows')
     assert.match(badRow.stderr, /invalid verdict "bogus"/u)
     assert.match(badRow.stderr, /missing triage row for lesson "0\.2-/u)

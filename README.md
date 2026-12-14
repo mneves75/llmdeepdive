@@ -83,10 +83,10 @@ The live explorer is available at
 |---|---|
 | Astro 7 (`output: 'static'`) | no adapter — `dist/` is served directly |
 | Cloudflare Workers Static Assets | static assets only; no Worker script or bindings |
-| Tailwind 4 preflight + hand-written tokens | `light-dark()` theming; "Auto" needs zero JavaScript |
-| Mona Sans (variable, self-hosted) | display face only; body text uses system fonts (`docs/adr/0002`) |
+| Minimal CSS reset + hand-written tokens | `light-dark()` theming; "Auto" needs zero JavaScript |
+| System display & reading stacks | zero webfont network transfer (`docs/adr/0002` superseded) |
 | CSS view transitions + scroll-driven animation | the motion layer; no script, off under reduced motion |
-| Three.js 0.185 (`WebGLRenderer`) | one long-lived stage, procedural geometry, lazy-loaded |
+| Three.js 0.187 (`WebGLRenderer`) | one long-lived stage, procedural geometry, lazy-loaded |
 | Pagefind | per-language index, fetched on first keystroke |
 | satori + sharp | build-time social cards; static Mona Sans cuts bundled into the build |
 
@@ -209,14 +209,15 @@ pnpm dev
 Full local gate:
 
 ```bash
-pnpm build && pnpm typecheck && pnpm lint && pnpm test
+pnpm build && pnpm typecheck && pnpm lint && pnpm models:check && pnpm test
 pnpm content:parity && pnpm content:stubs && pnpm content:graph
 pnpm content:citations && pnpm content:assets && pnpm content:figures
 pnpm a11y:contrast && pnpm budget && pnpm privacy && pnpm audit --audit-level=high
 pnpm exec playwright install chromium webkit firefox && pnpm render:check
+pnpm graphics:check && pnpm verify:learning
 ```
 
-CI runs the same checks plus a full-history Gitleaks scan.
+The [graphics audit](docs/audits/graphics.md) explains how to reproduce the model samples and exercise every figure step in both languages; [invariants and proofs](docs/audits/invariants-and-proofs.md), [layout shifts](docs/audits/layout-shifts.md), and the [UI-SDK evaluation](docs/audits/ui-sdk-review.md) document the formal models, property tests, zero-CLS verification, and native-primitive trade-offs. CI runs the same checks plus a full-history Gitleaks scan.
 
 Before adding a test, measure the target with
 [`cccc`](https://github.com/moznion/cccc), using `cccc --no-cache --min 0 <path>`.

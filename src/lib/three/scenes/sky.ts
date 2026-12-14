@@ -127,35 +127,20 @@ function parsePath(d: string): Polyline[] {
   let y = 0
   for (const [, command, args] of d.matchAll(/([MLHVmlhv])([^MLHVmlhv]*)/gu)) {
     const numbers = (args ?? '').trim().split(/[\s,]+/u).filter(Boolean).map(Number)
-    switch (command) {
-      case 'M':
-      case 'm':
-        if (current.length > 1) lines.push(current)
-        x = command === 'M' ? (numbers[0] ?? 0) : x + (numbers[0] ?? 0)
-        y = command === 'M' ? (numbers[1] ?? 0) : y + (numbers[1] ?? 0)
-        current = [[x, y]]
-        for (let index = 2; index + 1 < numbers.length; index += 2) {
-          x = command === 'M' ? (numbers[index] ?? 0) : x + (numbers[index] ?? 0)
-          y = command === 'M' ? (numbers[index + 1] ?? 0) : y + (numbers[index + 1] ?? 0)
-          current.push([x, y])
-        }
-        break
-      case 'L':
-      case 'l':
-        for (let index = 0; index + 1 < numbers.length; index += 2) {
-          x = command === 'L' ? (numbers[index] ?? 0) : x + (numbers[index] ?? 0)
-          y = command === 'L' ? (numbers[index + 1] ?? 0) : y + (numbers[index + 1] ?? 0)
-          current.push([x, y])
-        }
-        break
-      case 'H':
-      case 'h':
-        for (const value of numbers) { x = command === 'H' ? value : x + value; current.push([x, y]) }
-        break
-      case 'V':
-      case 'v':
-        for (const value of numbers) { y = command === 'V' ? value : y + value; current.push([x, y]) }
-        break
+    const lower = command!.toLowerCase()
+    const abs = command === command!.toUpperCase()
+    if (lower === 'm' && current.length > 1) { lines.push(current); current = [] }
+    if (lower === 'm' || lower === 'l') {
+      for (let i = 0; i + 1 < numbers.length; i += 2) {
+        x = abs ? (numbers[i] ?? 0) : x + (numbers[i] ?? 0)
+        y = abs ? (numbers[i + 1] ?? 0) : y + (numbers[i + 1] ?? 0)
+        if (lower === 'm' && i === 0) current = [[x, y]]
+        else current.push([x, y])
+      }
+    } else if (lower === 'h') {
+      for (const v of numbers) { x = abs ? v : x + v; current.push([x, y]) }
+    } else if (lower === 'v') {
+      for (const v of numbers) { y = abs ? v : y + v; current.push([x, y]) }
     }
   }
   if (current.length > 1) lines.push(current)
@@ -194,7 +179,18 @@ function readChart(svg: SVGSVGElement): Chart {
   const frame = { width: box?.width || 1000, height: box?.height || 560 }
   const grid = [...svg.querySelectorAll('.sky__grid path')].flatMap((path) => parsePath(path.getAttribute('d') ?? ''))
   const neatline: Polyline[] = [[[0, 0], [frame.width, 0], [frame.width, frame.height], [0, frame.height], [0, 0]]]
-  for (const tick of svg.querySelectorAll('.sky__neatline path')) neatline.push(...parsePath(tick.getAttribute('d') ?? ''))
+  if (svg.querySelector('.sky__neatline .sky__t4')) {
+    for (let x = 20; x < frame.width; x += 20) {
+      const len = x % 80 === 0 ? 9 : 4
+      neatline.push([[x, 0], [x, len]], [[x, frame.height], [x, frame.height - len]])
+    }
+    for (let y = 20; y < frame.height; y += 20) {
+      const len = y % 80 === 0 ? 9 : 4
+      neatline.push([[0, y], [len, y]], [[frame.width, y], [frame.width - len, y]])
+    }
+  } else {
+    for (const tick of svg.querySelectorAll('.sky__neatline path')) neatline.push(...parsePath(tick.getAttribute('d') ?? ''))
+  }
   const bridges = [...svg.querySelectorAll('.sky__bridges path')].flatMap((path) => parsePath(path.getAttribute('d') ?? ''))
   const constellations: ChartConstellation[] = []
   const stars: ChartStar[] = []
@@ -207,7 +203,10 @@ function readChart(svg: SVGSVGElement): Chart {
       stars.push({ x: attr(circle, 'cx'), y: attr(circle, 'cy'), r: attr(circle, 'r'), tier, constellation: id, element: circle })
     }
   }
-  const route = parsePath(svg.querySelector('.sky__comet')?.getAttribute('d') ?? '')[0] ?? []
+  const cometD = svg.querySelector('.sky__comet')?.getAttribute('d') ?? ''
+  const route: Polyline = cometD
+    ? (parsePath(cometD)[0] ?? [])
+    : constellations.flatMap((c) => c.lines.flatMap((line, i) => (i === 0 ? line : line.slice(1))))
   return { frame, grid, neatline, bridges, constellations, stars, route }
 }
 
@@ -228,46 +227,26 @@ interface LineSet {
 }
 
 const STAR_VERTEX = /* glsl */ `
-  attribute float aRadius;
-  attribute vec3 aColor;
-  attribute float aFill;
-  attribute float aAlpha;
-  uniform float uPixels;
-  uniform float uRatio;
-  uniform float uStroke;
-  varying vec3 vColor;
-  varying float vFill;
-  varying float vAlpha;
-  varying float vRadius;
-  varying float vSize;
+  attribute float aRadius; attribute vec3 aColor; attribute float aFill; attribute float aAlpha;
+  uniform float uPixels; uniform float uRatio; uniform float uStroke;
+  varying vec3 vColor; varying float vFill; varying float vAlpha; varying float vRadius; varying float vSize;
   void main() {
-    vColor = aColor;
-    vFill = aFill;
-    vAlpha = aAlpha;
-    vRadius = aRadius * uPixels;
+    vColor = aColor; vFill = aFill; vAlpha = aAlpha; vRadius = aRadius * uPixels;
     vSize = (vRadius + uStroke) * 2.0 + 3.0;
     gl_PointSize = vSize * uRatio;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `
-
 const STAR_FRAGMENT = /* glsl */ `
-  uniform vec3 uPlate;
-  uniform float uStroke;
-  varying vec3 vColor;
-  varying float vFill;
-  varying float vAlpha;
-  varying float vRadius;
-  varying float vSize;
+  uniform vec3 uPlate; uniform float uStroke;
+  varying vec3 vColor; varying float vFill; varying float vAlpha; varying float vRadius; varying float vSize;
   void main() {
-    // Distances in CSS pixels, so the ring is the poster's 1.4px stroke.
     float d = length(gl_PointCoord - 0.5) * vSize;
     float ring = 1.0 - smoothstep(uStroke * 0.5 - 0.55, uStroke * 0.5 + 0.55, abs(d - vRadius));
     float inside = 1.0 - smoothstep(vRadius - 0.55, vRadius + 0.55, d);
     float alpha = max(ring, inside) * vAlpha;
     if (alpha < 0.01) discard;
-    vec3 body = mix(uPlate, vColor, vFill);
-    gl_FragColor = vec4(mix(body, vColor, ring), alpha);
+    gl_FragColor = vec4(mix(mix(uPlate, vColor, vFill), vColor, ring), alpha);
     #include <colorspace_fragment>
   }
 `
@@ -308,22 +287,10 @@ export function mountSky(options: SkyOptions): SkyController {
   // ---- state ----
   const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
-  let width = 0
-  let height = 0
-  let progress = 0 // lift progress, 0..1
-  let lifting = false
-  let began = false
-  let onScreen = true
-  let clock = performance.now() / 1000 // sway time, advances only with motion
-  let cometProgress = readCometProgress()
-  const parallax = { x: 0, y: 0 }
-  const parallaxTarget = { x: 0, y: 0 }
-  let highlighted: string | null = null
-  let frameHandle = 0
-  let lastTime = 0
-  let lastDraw = 0
-  let firstFrameSent = false
-  let disposed = false
+  let width = 0, height = 0, progress = 0, lifting = false, began = false, onScreen = true
+  let clock = performance.now() / 1000, cometProgress = readCometProgress()
+  const parallax = { x: 0, y: 0 }, parallaxTarget = { x: 0, y: 0 }
+  let highlighted: string | null = null, frameHandle = 0, lastTime = 0, lastDraw = 0, firstFrameSent = false, disposed = false
   const motionAllowed = (): boolean => !reducedQuery.matches && (toggle?.checked ?? true)
 
   // ---- palette ----
@@ -376,22 +343,14 @@ export function mountSky(options: SkyOptions): SkyController {
   const starColors = new Float32Array(chart.stars.length * 3)
   const starFill = new Float32Array(chart.stars.length)
   const starAlpha = new Float32Array(chart.stars.length).fill(1)
-  starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3))
-  starGeometry.setAttribute('aRadius', new THREE.BufferAttribute(new Float32Array(chart.stars.map((star) => star.r)), 1))
-  starGeometry.setAttribute('aColor', new THREE.BufferAttribute(starColors, 3))
-  starGeometry.setAttribute('aFill', new THREE.BufferAttribute(starFill, 1))
-  starGeometry.setAttribute('aAlpha', new THREE.BufferAttribute(starAlpha, 1))
+  const starAttrs: Array<[string, Float32Array, number]> = [
+    ['position', starPositions, 3], ['aRadius', new Float32Array(chart.stars.map((s) => s.r)), 1],
+    ['aColor', starColors, 3], ['aFill', starFill, 1], ['aAlpha', starAlpha, 1],
+  ]
+  for (const [name, data, size] of starAttrs) starGeometry.setAttribute(name, new THREE.BufferAttribute(data, size))
   const starMaterial = new THREE.ShaderMaterial({
-    vertexShader: STAR_VERTEX,
-    fragmentShader: STAR_FRAGMENT,
-    uniforms: {
-      uPixels: { value: 1 },
-      uRatio: { value: ratio },
-      uStroke: { value: 1.4 },
-      uPlate: { value: new THREE.Color() },
-    },
-    transparent: true,
-    depthTest: false,
+    vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT, transparent: true, depthTest: false,
+    uniforms: { uPixels: { value: 1 }, uRatio: { value: ratio }, uStroke: { value: 1.4 }, uPlate: { value: new THREE.Color() } },
   })
   const stars = new THREE.Points(starGeometry, starMaterial)
   stars.renderOrder = 4
@@ -401,21 +360,19 @@ export function mountSky(options: SkyOptions): SkyController {
   // ---- colour ----
   function applyColors(): void {
     const plate = token('--plate', 0xffffff)
-    const gridColor = token('--grid', 0x2b44c7)
-    const rule = token('--rule-strong', 0x0b1533)
-    grid.material.color.setHex(gridColor.color)
-    grid.material.opacity = gridColor.alpha
-    neatline.material.color.setHex(rule.color)
-    neatline.material.opacity = rule.alpha
-    bridges.material.color.setHex(rule.color)
-    bridges.material.opacity = rule.alpha
-    const reticle = token('--reticle', 0xc8102e)
-    comet.material.color.setHex(reticle.color)
+    const tint = (set: LineSet, name: string, fallback: number, useAlpha = true) => {
+      const c = token(name, fallback)
+      set.material.color.setHex(c.color)
+      if (useAlpha) set.material.opacity = c.alpha
+    }
+    tint(grid, '--grid', 0x2b44c7)
+    tint(neatline, '--rule-strong', 0x0b1533)
+    tint(bridges, '--rule-strong', 0x0b1533)
+    tint(comet, '--reticle', 0xc8102e, false)
     comet.material.opacity = 1
     for (const constellation of chart.constellations) {
       const set = constellationLines.get(constellation.id)
-      if (!set) continue
-      set.material.color.setHex(token(`--tier-${constellation.tier}`, 0x2b44c7).color)
+      if (set) set.material.color.setHex(token(`--tier-${constellation.tier}`, 0x2b44c7).color)
     }
     ;(starMaterial.uniforms.uPlate?.value as THREE.Color).setHex(plate.color)
     const color = new THREE.Color()
@@ -548,15 +505,13 @@ export function mountSky(options: SkyOptions): SkyController {
   const toCamera = new THREE.Vector3()
   function placeLabels(): void {
     if (!(width > 0 && height > 0)) return
+    const pixelsPerUnit = Math.min(width / frame.width, height / frame.height)
     for (const anchor of anchors) {
       if (!Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) continue
       liftedPoint(frame, anchor.x, anchor.attachY, liftAt(anchor.x), point).applyQuaternion(rotation)
       toCamera.copy(camera.position).sub(point).normalize()
       const facing = point.clone().normalize().dot(toCamera)
       point.project(camera)
-      const pixelsPerUnit = Math.min(width / frame.width, height / frame.height)
-      // Kept inside the figure by the label's own half-size: a label pushed
-      // past the edge would widen the page.
       const x = Math.min(Math.max(((point.x + 1) / 2) * width, anchor.halfWidth), width - anchor.halfWidth)
       const y = Math.min(Math.max(((1 - point.y) / 2) * height + (anchor.y - anchor.attachY) * pixelsPerUnit, anchor.halfHeight), height - anchor.halfHeight)
       anchor.label.style.setProperty('--x', `${((x / width) * 100).toFixed(3)}%`)
@@ -670,14 +625,10 @@ export function mountSky(options: SkyOptions): SkyController {
 
   for (const anchor of anchors) {
     const id = anchor.label.dataset.constellationLabel ?? null
-    const enter = (): void => { highlighted = id; applyHighlight(); refresh() }
-    const leave = (): void => { highlighted = null; applyHighlight(); refresh() }
-    on(anchor.label, 'pointerenter', enter)
-    on(anchor.label, 'pointerleave', leave)
-    on(anchor.label, 'focusin', enter)
-    on(anchor.label, 'focusout', leave)
+    const highlight = (nextId: string | null) => { highlighted = nextId; applyHighlight(); refresh() }
+    for (const type of ['pointerenter', 'focusin']) on(anchor.label, type, () => highlight(id))
+    for (const type of ['pointerleave', 'focusout']) on(anchor.label, type, () => highlight(null))
   }
-
   if (toggle) on(toggle, 'change', () => refresh())
   on(reducedQuery, 'change', () => {
     if (reducedQuery.matches && lifting) { lifting = false; progress = 1; layoutGeometry() }
@@ -685,30 +636,16 @@ export function mountSky(options: SkyOptions): SkyController {
   })
   const recolor = (): void => { tokens = readTokens(figure, TOKENS); applyColors(); refresh() }
   on(darkQuery, 'change', recolor)
-  const themeObserver = new MutationObserver(recolor)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-  cleanups.push(() => themeObserver.disconnect())
-
-  const completionObserver = new MutationObserver(() => { applyCompletion(); refresh() })
-  completionObserver.observe(svg, { subtree: true, attributes: true, attributeFilter: ['data-complete'] })
-  cleanups.push(() => completionObserver.disconnect())
-
+  const track = <T extends { disconnect(): void }>(obs: T, setup: (o: T) => void): void => {
+    setup(obs)
+    cleanups.push(() => obs.disconnect())
+  }
+  track(new MutationObserver(recolor), (o) => o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }))
+  track(new MutationObserver(() => { applyCompletion(); refresh() }), (o) => o.observe(svg, { subtree: true, attributes: true, attributeFilter: ['data-complete'] }))
   on(document, 'visibilitychange', () => schedule())
-  const visibility = new IntersectionObserver(([entry]) => {
-    onScreen = entry?.isIntersecting ?? false
-    schedule()
-  })
-  visibility.observe(figure)
-  cleanups.push(() => visibility.disconnect())
-
-  const sizeObserver = new ResizeObserver(() => resize())
-  sizeObserver.observe(figure)
-  cleanups.push(() => sizeObserver.disconnect())
-
-  on(canvas, 'webglcontextlost', ((event: Event) => {
-    event.preventDefault()
-    options.onLost()
-  }) as EventListener)
+  track(new IntersectionObserver(([entry]) => { onScreen = entry?.isIntersecting ?? false; schedule() }), (o) => o.observe(figure))
+  track(new ResizeObserver(() => resize()), (o) => o.observe(figure))
+  on(canvas, 'webglcontextlost', ((event: Event) => { event.preventDefault(); options.onLost() }) as EventListener)
 
   // ---- first frame ----
   // Without motion there is no lift: the first frame is already the dome.
@@ -735,9 +672,7 @@ export function mountSky(options: SkyOptions): SkyController {
         anchor.label.style.setProperty('--y', anchor.original.y)
         anchor.label.removeAttribute('data-occluded')
       }
-      disposeSubtree(scene)
-      renderer.dispose()
-      renderer.forceContextLoss()
+      disposeSubtree(scene); renderer.dispose(); renderer.forceContextLoss()
     },
   }
 }

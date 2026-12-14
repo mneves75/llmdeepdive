@@ -1,0 +1,137 @@
+---
+import { formatNumber, localePath, type Locale } from '~/lib/i18n'
+import { QWEN, QWEN_REVISION } from '~/lib/model-facts'
+import { kvCounterfactual } from '~/lib/lab-math'
+
+interface Props { locale: Locale }
+const { locale } = Astro.props
+const pt = locale === 'pt-br'
+const n = (value: number) => formatNumber(locale, value)
+const layers = QWEN.layers.value
+const full = QWEN.attentionLayers.value
+const recurrent = QWEN.deltaNetLayers.value
+const interval = layers / full
+const initial = interval - 1
+const perLayer = QWEN.deltaNetStateMib.value / recurrent
+const kvKiB = QWEN.kvBytesPerTokenPerLayer.value / 1024
+const crossover = QWEN.deltaNetStateMib.value * 1024 / QWEN.kvKibPerToken.value
+const contexts = [1024, 2048, crossover, 8192, QWEN.contextNative.value]
+const layerLabel = pt ? 'Camada' : 'Layer'
+const attention = pt ? 'Attention completa' : 'Full attention'
+const columns = Array.from({ length: layers }, (_, index) => ({
+  number: index + 1,
+  full: (index + 1) % interval === 0,
+}))
+const span = (layers - 1) * 10
+const budgets = contexts.map(context => {
+  const { gibPerSequence, stateMib } = kvCounterfactual({
+    kvHeads: QWEN.kvHeads.value, headDim: QWEN.headDim.value, bytes: QWEN.bytesPerElement.value,
+    cachedLayers: full, totalLayers: layers, stateMibPerRecurrentLayer: perLayer, context,
+  })
+  const kv = gibPerSequence * 1024
+  return { context, kv, stateMib, total: kv + stateMib }
+})
+---
+
+<section class="layer-map" id="qwen-layers" aria-labelledby="layer-heading">
+  <h2 id="layer-heading">{pt ? 'O que cresce quando o texto dobra?' : 'What grows when the prompt doubles?'}</h2>
+  <p class="lead">{pt
+    ? `No Qwen3.8-27B, cada grupo de ${interval} camadas repete o mesmo padrão. Compare as camadas ${initial} e ${interval}. Depois, dobre o número de tokens.`
+    : `Qwen3.8-27B repeats the same pattern every ${interval} layers. Compare layers ${initial} and ${interval}, then double the token count.`}</p>
+
+  <div class="instrument">
+    <div class="deck">
+      <div class="ends">
+        <span>{pt ? 'Entrada' : 'Input'}</span>
+        <strong>{layers} {pt ? 'camadas' : 'layers'}</strong>
+        <span>{pt ? 'Saída' : 'Output'}</span>
+      </div>
+      <svg viewBox={`-70 -115 ${span + 140} 230`} aria-hidden="true" class="sheets">
+        <defs>
+          <g id="qwen-sheet">
+            <path id="qwen-sheet-face" d="M-16 -49 16 -70V49L-16 70Z" fill="currentColor" fill-opacity=".16" />
+            <path d="M-16 -49 16 -70V49L-16 70Z M-16 -49V70" fill="none" stroke="currentColor" stroke-width="1.4" />
+          </g>
+          <path id="qwen-ptr" d="M-9 80H9L0 67Z M0 80V104" stroke="currentColor" fill="currentColor" stroke-width="2" />
+        </defs>
+        {[-48,-32,-16,0,16,32,48].map(y =>
+          <path d={`M-60 0 Q-35 0 -16 ${y} L${span+16} ${y} Q${span+35} 0 ${span+60} 0`} fill="none" stroke="currentColor" opacity="0.35" />
+        )}
+        {columns.map(({ number, full }) => (
+          <g transform={`translate(${(number - 1) * 10} 0)`} data-sheet data-full={full ? '' : undefined} data-selected={number === initial ? '' : undefined}>
+            <g class="plane">
+              <use href="#qwen-sheet" />
+              {full && <path class="full-mark" d="M-16 -59 16 -80 M-16 -63 16 -84" />}
+            </g>
+            <use href="#qwen-ptr" class="pointer" />
+          </g>
+        ))}
+        <circle cx="-60" cy="0" r="5" fill="currentColor" />
+        <circle cx={span+60} cy="0" r="5" fill="currentColor" />
+      </svg>
+      <div class="selector" hidden>
+        <button type="button" data-move="-1" aria-label={pt ? 'Camada anterior' : 'Previous layer'}>−</button>
+        <input type="range" min="1" max={layers} value={initial} step="1" aria-label={layerLabel} />
+        <button type="button" data-move="1" aria-label={pt ? 'Próxima camada' : 'Next layer'}>+</button>
+      </div>
+      <div class="key">
+        <span>{recurrent} × Gated DeltaNet</span>
+        <span>{full} × {attention}</span>
+      </div>
+    </div>
+    <div class="inspect">
+      <p class="current" data-layer-label={layerLabel} data-numeric hidden>{layerLabel} <b>{initial}</b> / {layers}</p>
+      <div class="modes">
+        <div data-mode="state">
+          <small>{layerLabel} {initial}</small>
+          <h3>Gated DeltaNet</h3>
+          <p>{pt ? 'Cada token atualiza a mesma matriz de memória. O conteúdo muda, o tamanho permanece fixo.' : 'Each token updates the same memory matrix. Its contents change while its size stays fixed.'}</p>
+          <strong data-numeric>{n(perLayer)} MiB {pt ? 'por camada' : 'per layer'}</strong>
+        </div>
+        <div data-mode="kv">
+          <small>{layerLabel} {interval}</small>
+          <h3>{attention}</h3>
+          <p>{pt ? 'Cada token acrescenta keys e values ao cache. O próximo token pode consultar as posições anteriores.' : 'Each token appends keys and values to the cache. The next token can look back at earlier positions.'}</p>
+          <strong data-numeric>+{n(kvKiB)} KiB {pt ? 'por token e por camada' : 'per token per layer'}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+  <fieldset class="memory">
+    <legend>{pt ? 'Tokens em uma sequência' : 'Tokens in one sequence'}</legend>
+    <div class="choices">
+      {budgets.map(({ context }) => (
+        <label>
+          <input type="radio" name="qwen-context" class="visually-hidden" value={context} checked={context === contexts[0]} />
+          <span data-numeric>{n(context)}</span>
+        </label>
+      ))}
+    </div>
+    <div class="readouts" aria-live="polite">
+      {budgets.map(({ kv, stateMib, total }) => (
+        <div class="readout">
+          <div class="bar" aria-hidden="true"><i style={`width:${100 * stateMib / total}%`}></i></div>
+          <div class="values">
+            <span>DeltaNet <strong>{n(stateMib)} MiB</strong></span>
+            <span>KV cache <strong>{n(kv)} MiB</strong></span>
+            <span>Total <strong>{n(total)} MiB</strong></span>
+          </div>
+        </div>
+      ))}
+    </div>
+  </fieldset>
+  <details>
+    <summary>{pt ? 'Como conferir os números' : 'Check the arithmetic'}</summary>
+    <p>{pt
+      ? `Em cada camada de attention completa, um token ocupa ${QWEN.kvHeads.value} cabeças KV × ${QWEN.headDim.value} valores × 2 (K e V) × ${QWEN.bytesPerElement.value} bytes em bf16. Nas ${full} camadas, são ${QWEN.kvKibPerToken.value} KiB por token. As ${recurrent} camadas DeltaNet mantêm ${n(perLayer)} MiB cada em float32. Os dois totais se igualam em ${n(crossover)} tokens.`
+      : `In each full-attention layer, one token uses ${QWEN.kvHeads.value} KV heads × ${QWEN.headDim.value} values × 2 (K and V) × ${QWEN.bytesPerElement.value} bytes at bf16. Across ${full} layers that is ${QWEN.kvKibPerToken.value} KiB per token. Each of the ${recurrent} DeltaNet layers holds ${n(perLayer)} MiB in float32. The totals match at ${n(crossover)} tokens.`}</p>
+    <a href={`https://huggingface.co/Qwen/Qwen3.8-27B/blob/${QWEN_REVISION}/config.json`}>{pt ? 'Configuração publicada' : 'Published configuration'}</a>
+  </details>
+  <p class="scope">{pt
+    ? 'A barra mostra a proporção dos dois estados na sequência inteira. O cálculo exclui pesos, estado da convolução e memória auxiliar. A imagem representa a arquitetura, sem medir uma execução.'
+    : 'The bar shows each state’s share of the two-state total across all layers. This calculation excludes weights, convolution state and runtime overhead. The drawing shows architecture, not recorded activations.'}</p>
+  <div class="links">
+    <a href={localePath(locale, '/lessons/4-transformer/4.16-hybrid-layouts/')}>{pt ? 'Entenda a arquitetura híbrida' : 'Read about hybrid layers'} →</a>
+    <a href={localePath(locale, '/lessons/7-inference-and-efficiency/7.2-the-kv-cache/')}>{pt ? 'Calcule o KV cache' : 'Derive the KV cache'} →</a>
+  </div>
+</section>

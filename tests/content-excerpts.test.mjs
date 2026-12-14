@@ -8,8 +8,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { runContentExcerpts } from '../scripts/content-excerpts.mjs'
 
 function run(block) {
   const root = mkdtempSync(join(tmpdir(), 'llmdeepdive-excerpts-'))
@@ -20,11 +20,7 @@ function run(block) {
   const lessons = join(root, 'src/content/lessons/en/14-track')
   mkdirSync(lessons, { recursive: true })
   writeFileSync(join(lessons, '14.1-test.mdx'), `---\nid: "14.1-test"\n---\nText.\n\n${block}\n`)
-  const result = spawnSync(process.execPath, [resolve('scripts/content-excerpts.mjs')], {
-    cwd: process.cwd(),
-    env: { ...process.env, LLMDEEPDIVE_CONTENT_ROOT: join(root, 'src/content'), LLMDEEPDIVE_REPO_ROOT: root },
-    encoding: 'utf8',
-  })
+  const result = runContentExcerpts({ contentRoot: join(root, 'src/content'), repoRoot: root })
   rmSync(root, { recursive: true, force: true })
   return result
 }

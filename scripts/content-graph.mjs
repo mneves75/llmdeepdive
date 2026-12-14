@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { displayPath, finish, readLessons, stringArrayField } from './content-utils.mjs'
+import { displayPath, formatOutcome, isDirectRun, printOutcome, readLessons, stringArrayField } from './content-utils.mjs'
 
-try {
-  const lessons = readLessons()
+export function runContentGraph(options = {}) {
+  try {
+    const lessons = options.lessons ?? readLessons(options.contentRoot)
   const failures = []
   const nodes = new Set(lessons.map((lesson) => lesson.id).filter(Boolean))
   const edges = new Map([...nodes].map((id) => [id, new Set()]))
@@ -46,8 +47,13 @@ try {
   if (cycle) failures.push('cycle detected: ' + cycle.join(' -> '))
 
   const edgeCount = [...edges.values()].reduce((sum, targets) => sum + targets.size, 0)
-  finish('content:graph', failures, nodes.size + ' lesson ids; ' + edgeCount + ' directed edges; no unresolved references or cycles')
-} catch (error) {
-  console.error('content:graph FAIL — ' + (error instanceof Error ? error.message : String(error)))
-  process.exitCode = 1
+    return formatOutcome('content:graph', failures, nodes.size + ' lesson ids; ' + edgeCount + ' directed edges; no unresolved references or cycles')
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: 'content:graph FAIL — ' + (error instanceof Error ? error.message : String(error)), failures: [] }
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  const outcome = runContentGraph()
+  if (printOutcome(outcome) !== 0) process.exitCode = 1
 }

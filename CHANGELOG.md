@@ -3,6 +3,23 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.0] — 2026-12-14
+
+Site-wide graphics and Qwen3.8-27B fidelity overhaul, wire-byte hillclimb (`> 50%` cold-load transfer reduction), zero load and interaction CLS (`0.000000`), formal EveryState TLA+ state machines with seeded property tests, unified labs/LOC consolidation, tightened JS/CSS budgets, and dependency upgrades.
+
+### Added
+
+- **Interactive 64-layer Qwen3.8-27B explorer (`src/components/explorer/LayerMap.astro`) & real embeddings:** Added a selectable 64-layer map (4:1 ratio of Gated DeltaNet recurrent layers to full attention) with five sequence lengths working with JavaScript on or off, replaced illustrative home embeddings with 40 verified checkpoint coordinates on a common scale, and documented evidence and learning-experiment design in `docs/audits/graphics.md` and `docs/audits/graphics-learning-evidence.md`.
+- **Formal EveryState TLA+ state machines & seeded property tests (`src/lib/machines/`, `docs/models/`, `tests/invariants-property.test.mjs`, `docs/audits/invariants-and-proofs.md`):** Extracted explicit reducers for Theme, LessonCompletion, WebGLStage, ExplorerUI, and Search; verified all 5 TLA+ specs, 4 differential `.bug.cfg` negative controls, and 6 TS conformance traces under `everystate 0.4.12` (`pnpm models:check`); and added deterministic Mulberry32 seeded property tests covering bug history and modules above the `cccc` complexity gate (`366` tests pass in `< 1s`).
+- **Automated figure & CLS verification (`scripts/graphics-check.mjs`, `scripts/layout-shift-interactions.mjs`, `docs/audits/layout-shifts.md`, `docs/audits/ui-sdk-review.md`):** Added CI checks covering all 272 graphics across `2,608` rendered frames in both locales and extended Slow-3G CLS probes across `1,120` returning loads, `1,120` `--fresh` loads, and `64` interactive flows.
+
+### Changed
+
+- **Graphics & lesson accuracy overhaul:** Eliminated all `64` chart-label collisions and `60` overflowing flow steps across 272 zero-JS figures, shared matrix color scales across stepped frames, removed unweighted bars from conceptual stacks, improved light-mode token contrast, and clarified in Lessons `7.1` and `7.4` the distinction between `248,320` output rows and `248,077` mapped token IDs (`src/lib/model-facts.ts`).
+- **Wire-byte hillclimb & bundle budgets (`docs/audits/hillclimb-decision.tsv`, `scripts/bundle-budget.mjs`):** Cut static Brotli-11 and Chrome cold-load transfer by `-50.6%` to `-84.9%` across all 8 flagship routes (`/` `34,452 B`, `/explore/` `28,084 B`, lesson median `28,394 B` br11), dropped webfont network transfer to `0 B` via system display stacks (partially superseding `docs/adr/0002-display-face-and-css-delivery.md`), lazy-loaded Search, SkyChart, SamplingPreview, and Explorer 3D behind `threshold: 0.25`, unified all 12 interactive labs on `LabShell.astro`, deduplicated mirror routes/CSS/Three.js modules (`15,152` exec LOC), and tightened route budgets to **`13 KB` initial JS** and **`70 KB` render-blocking CSS**.
+- **Zero load and interaction CLS (`0.000000`):** Fixed quiz explanation expansion shifts (`0.853257` -> `0.000000`) by reserving collapsed spacing without forcing `open = true`, reserved fixed block tracks and `tabular-nums` in Anatomy Explorer port switching (`0.003885` -> `0.000000`) and LayerMap, and standardized `@media (scripting: enabled/none)` fallbacks. Evaluated `@ui-sdk/core@0.1.0-beta.25` empirically (`199.9 KB` min / `64.5 KB` br11 for four primitives vs `13 KB` JS budget and zero-JS baseline) and kept zero-JS native HTML/CSS controls.
+- **Dependencies, verification speed & Edge config:** Upgraded key dependencies (`astro@7.5.1`, `three@0.187.0`, `typescript@6.0.3`, `wrangler@4.173.1`, `katex@0.19.1`, `sharp@0.35.6`, `satori@0.65.0`, `flashwright`), sped up `test`, `graphics:check`, and `render:check`, updated `wrangler.jsonc` `compatibility_date` to `2026-12-14`, renewed `public/.well-known/security.txt` `Expires` to `2027-12-01T00:00:00.000Z`, and modernized core web APIs (`.toSorted()`, `Error` `{ cause }`, `Promise.withResolvers()`).
+
 ## [0.25.0] — 2026-12-04
 
 oMLX `v0.8.5` (introducing the `v0.8.5rc1` Transformers-on-PyTorch-MPS engine, M5 Ultra MLX decode speedups, direct FP4/FP8 ERNIE 5.5 Flash Preview loading, and Inkling 2 8-bit `affine8` KV cache) across Track 11, Track 7, Track 8, `Home.astro`, and the figure registry.

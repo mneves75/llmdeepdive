@@ -28,30 +28,120 @@ export interface SearchMountOptions {
 const defaultLoadModule = (url: string): Promise<PagefindModule> =>
   import(/* @vite-ignore */ url) as Promise<PagefindModule>
 
-export function mountSearch(options: SearchMountOptions = {}): void {
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | boolean> = {},
+  ...children: Array<Node | string>
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false) continue
+    const val = v === true ? '' : v
+    if (k === 'class') node.className = val
+    else if (k === 'href' && tag === 'a') (node as HTMLAnchorElement).href = val
+    else if (typeof node.setAttribute === 'function') node.setAttribute(k, val)
+  }
+  if (children.length === 1 && typeof children[0] === 'string') node.textContent = children[0]
+  else node.append(...children)
+  return node
+}
+
+function makeIcon(paths: Array<{ tag: 'circle' | 'path'; attrs: Record<string, string> }>, size: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  const base: Record<string, string> = {
+    class: 'icon', width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    'stroke-width': '1.75', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false',
+  }
+  for (const [k, v] of Object.entries(base)) svg.setAttribute(k, v)
+  for (const spec of paths) {
+    const node = document.createElementNS(SVG_NS, spec.tag)
+    for (const [k, v] of Object.entries(spec.attrs)) node.setAttribute(k, v)
+    svg.append(node)
+  }
+  return svg
+}
+
+interface SearchCopy {
+  empty: string
+  searching: string
+  unavailable: string
+  hint: string
+  countOne: string
+  countOther: string
+  ui: readonly [string, string, string, string, string, string]
+}
+
+const SEARCH_COPY: Record<'en' | 'pt-br', SearchCopy> = {
+  en: {
+    empty: 'No results.',
+    searching: 'Searching…',
+    unavailable: 'Search is unavailable. Try again.',
+    hint: 'Enter at least two characters.',
+    countOne: '1 result',
+    countOther: '{n} results',
+    ui: ['Search lessons', 'Search lessons, concepts…', 'Close (Esc)', 'Results', 'Navigate', 'Select'],
+  },
+  'pt-br': {
+    empty: 'Nada encontrado.',
+    searching: 'Buscando…',
+    unavailable: 'A busca está indisponível. Tente novamente.',
+    hint: 'Digite pelo menos dois caracteres.',
+    countOne: '1 resultado',
+    countOther: '{n} resultados',
+    ui: ['Buscar nas aulas', 'Buscar aulas, conceitos…', 'Fechar (Esc)', 'Resultados', 'Percorrer', 'Selecionar'],
+  },
+}
+
+function ensureSearchDom(dialog: HTMLDialogElement, copy: SearchCopy): void {
+  if (document.querySelector('[data-search-input]')) return
+  const [label, placeholder, closeLabel, resultsLabel, navLabel, selectLabel] = copy.ui
+  const header = el('header', { class: 'search__header' },
+    el('p', { id: 'search-title', class: 'search__heading' }, label),
+    el('button', { type: 'button', class: 'search__close', 'data-search-close': '', 'aria-label': closeLabel },
+      makeIcon([{ tag: 'path', attrs: { d: 'M6 6l12 12M18 6 6 18' } }], '1.15rem')))
+  const searchInput = el('input', {
+    type: 'search', class: 'search__input', 'data-search-input': '',
+    placeholder, 'aria-label': label, autocomplete: 'off', spellcheck: 'false',
+  })
+  const form = el('form', { method: 'dialog', class: 'search__field' },
+    makeIcon([{ tag: 'circle', attrs: { cx: '10.5', cy: '10.5', r: '6' } }, { tag: 'path', attrs: { d: 'm15 15 5 5' } }], '1.4rem'),
+    searchInput)
+  const status = el('p', { class: 'search__status', 'data-search-status': '', role: 'status', 'aria-live': 'polite' }, dialog.dataset.hint ?? copy.hint)
+  const list = el('ul', { class: 'search__results', 'data-search-results': '', 'aria-label': resultsLabel })
+  const makeKeys = (keys: string[], text: string) => el('span', {}, ...keys.flatMap((k) => [el('kbd', {}, k), ' ']), text)
+  const footer = el('footer', { class: 'search__keys', 'aria-hidden': 'true' }, makeKeys(['↑', '↓'], navLabel), makeKeys(['Enter'], selectLabel))
+  dialog.append(header, form, status, list, footer)
+}
+
+export function mountSearch(options: SearchMountOptions = {}): () => void {
   const dialog = document.querySelector<HTMLDialogElement>('[data-search-dialog]')
+  if (!dialog) return () => {}
+  const copy = (typeof document !== 'undefined' && document.documentElement?.lang === 'pt-BR') ? SEARCH_COPY['pt-br'] : SEARCH_COPY.en
+  ensureSearchDom(dialog, copy)
   const input = document.querySelector<HTMLInputElement>('[data-search-input]')
   const list = document.querySelector<HTMLUListElement>('[data-search-results]')
   const status = document.querySelector<HTMLElement>('[data-search-status]')
-  if (!dialog || !input || !list || !status) return
+  if (!input || !list || !status) return () => {}
 
   const opener = document.querySelector<HTMLElement>('[data-search-open]')
   const loadModule = options.loadModule ?? defaultLoadModule
   const debounceMs = options.debounceMs ?? 120
 
-  const emptyText = dialog.dataset.empty ?? ''
-  const hintText = dialog.dataset.hint ?? ''
-  const searchingText = dialog.dataset.searching ?? ''
-  const unavailableText = dialog.dataset.unavailable ?? ''
+  const emptyText = dialog.dataset.empty ?? copy.empty
+  const hintText = dialog.dataset.hint ?? copy.hint
+  const searchingText = dialog.dataset.searching ?? copy.searching
+  const unavailableText = dialog.dataset.unavailable ?? copy.unavailable
   const countText = (count: number): string =>
     count === 1
-      ? (dialog.dataset.countOne ?? String(count))
-      : (dialog.dataset.countOther ?? '{n}').replace('{n}', String(count))
+      ? (dialog.dataset.countOne ?? copy.countOne)
+      : (dialog.dataset.countOther ?? copy.countOther).replace('{n}', String(count))
 
   let state: SearchState = initialSearchState()
   let pagefind: PagefindModule | null = null
   let indexPromise: Promise<PagefindModule | null> | null = null
-  let debounceTimer = 0
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined
   let returnFocus: HTMLElement | null = null
   let restoredFocus = false
   let pendingSubmitQuery: string | null = null
@@ -78,8 +168,8 @@ export function mountSearch(options: SearchMountOptions = {}): void {
   const runEffect = (effect: SearchEffect): void => {
     switch (effect.type) {
       case 'CANCEL_DEBOUNCE':
-        window.clearTimeout(debounceTimer)
-        debounceTimer = 0
+        clearTimeout(debounceTimer)
+        debounceTimer = undefined
         break
 
       case 'CLEAR_RESULTS':
@@ -92,8 +182,8 @@ export function mountSearch(options: SearchMountOptions = {}): void {
         break
 
       case 'SCHEDULE_DEBOUNCE':
-        debounceTimer = window.setTimeout(() => {
-          debounceTimer = 0
+        debounceTimer = setTimeout(() => {
+          debounceTimer = undefined
           dispatch({ type: 'DEBOUNCE_FIRED', inputValue: input.value, seq: effect.seq })
         }, debounceMs)
         break
@@ -154,18 +244,9 @@ export function mountSearch(options: SearchMountOptions = {}): void {
     for (const r of results) {
       const href = sanitizeSearchUrl(r.url, location.origin, location.href)
       if (!href) continue
-      const li = document.createElement('li')
-      const a = document.createElement('a')
-      a.href = href
-      const title = document.createElement('span')
-      title.className = 'search__title'
-      title.textContent = r.meta?.title ?? String(r.url)
-      const excerpt = document.createElement('span')
-      excerpt.className = 'search__excerpt'
-      excerpt.textContent = decodePagefindExcerpt(r.excerpt)
-      a.append(title, excerpt)
-      li.append(a)
-      list.append(li)
+      list.append(el('li', {}, el('a', { href },
+        el('span', { class: 'search__title' }, r.meta?.title ?? String(r.url)),
+        el('span', { class: 'search__excerpt' }, decodePagefindExcerpt(r.excerpt)))))
     }
     const count = list.children.length
     dispatch({ type: 'QUERY_SUCCEEDED', seq, count })
@@ -226,11 +307,13 @@ export function mountSearch(options: SearchMountOptions = {}): void {
     restoreFocus()
   })
 
-  dialog.addEventListener('click', (ev: MouseEvent) => {
-    const box = dialog.getBoundingClientRect()
-    const outside = ev.clientX < box.left || ev.clientX > box.right || ev.clientY < box.top || ev.clientY > box.bottom
-    if (outside) dialog.close()
-  })
+  if (typeof HTMLDialogElement === 'undefined' || !('closedBy' in HTMLDialogElement.prototype)) {
+    dialog.addEventListener('click', (ev: MouseEvent) => {
+      const box = dialog.getBoundingClientRect()
+      const outside = ev.clientX < box.left || ev.clientX > box.right || ev.clientY < box.top || ev.clientY > box.bottom
+      if (outside) dialog.close()
+    })
+  }
 
   dialog.addEventListener('close', () => {
     dispatch({ type: 'CLOSE' })
@@ -271,6 +354,6 @@ export function mountSearch(options: SearchMountOptions = {}): void {
         : links[idx < 0 ? links.length - 1 : (idx - 1 + links.length) % links.length]
     next?.focus()
   })
-}
 
-if (typeof document !== 'undefined') mountSearch()
+  return open
+}

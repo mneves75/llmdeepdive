@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { runContentParity } from '../scripts/content-parity.mjs'
 import { objectArrayField, objectField, scalarField, splitFrontmatter, stringArrayField, stringField, walkFiles } from '../scripts/content-utils.mjs'
 import { completeKey } from '../src/lib/progress.ts'
 
@@ -176,10 +176,7 @@ test('content:parity fails this corpus when one track\'s correct options are mad
         writeFileSync(file, planted)
       }
     }
-    const result = spawnSync(process.execPath, [resolve('scripts/content-parity.mjs')], {
-      env: { ...process.env, LLMDEEPDIVE_CONTENT_ROOT: root },
-      encoding: 'utf8',
-    })
+    const result = runContentParity({ contentRoot: root })
     assert.notEqual(result.status, 0, 'the gate accepted a planted length cue')
     assert.match(result.stderr, /track "14-agent-architecture-and-state": the correct option is uniquely the longest in 15 of 15/u)
   } finally {

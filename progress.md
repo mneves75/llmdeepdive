@@ -1,6 +1,12 @@
-# 0.25.0 progress
+# 0.26.0 progress
 
 Audit reports:
+- `docs/audits/graphics.md`
+- `docs/audits/graphics-learning-evidence.md`
+- `docs/audits/invariants-and-proofs.md`
+- `docs/audits/layout-shifts.md`
+- `docs/audits/ui-sdk-review.md`
+- `docs/audits/hillclimb-decision.tsv`
 - `docs/audits/2026-11-30-security-audit.md`
 - `docs/audits/2026-11-29-seo-ai-visibility-audit.md`
 - `docs/audits/2026-11-29-security-audit.md`
@@ -8,6 +14,8 @@ Audit reports:
 Test status: `tests.json`.
 
 ## Done
+
+- **Phase 11 (`0.26.0` Graphics Overhaul, `>50%` Wire-Byte Hillclimb, Zero CLS, EveryState TLA+ & Invariant Proofs):** Audited all 272 figures across 2,608 rendered frames (`0/64` chart-label collisions, `0/60` flow overflows, shared matrix scales, real 40-float Qwen3.8-27B embeddings, interactive 64-layer `LayerMap.astro`, `7.1`/`7.4` `248,320` vs `248,077` vocab clarity, CI `pnpm graphics:check`); cut cold-load wire bytes `-50.6%` to `-84.9%` (`0 B` webfont transfer, lazy Explorer/Search/Sky, unified `LabShell.astro`, `15,152` exec LOC, `13 KB` JS / `70 KB` CSS budgets); extracted 5 explicit EveryState TLA+ state machines + 4 `.bug.cfg` controls + 6 TS traces (`pnpm models:check`) and Mulberry32 seeded property tests (`tests/invariants-property.test.mjs`, `366` tests in `< 1s`); eliminated load (`1,120` returning + `1,120` fresh) and interaction (`64` flows, quiz `0.853257 -> 0`, explorer `0.003885 -> 0`) CLS to `0.000000`; benchmarked `@ui-sdk/core` empirically; upgraded deps (`astro@7.5.1`, `three@0.187.0`, `typescript@6.0.3`, `wrangler@4.173.1`); bumped `wrangler.jsonc` `compatibility_date` to `2026-12-14` and `security.txt` `Expires` to `2027-12-01`.
 
 - **Phase 10 (`0.25.0` oMLX `v0.8.5` Dual-Engine PyTorch 2.15 MPS, M5 Ultra Decode & 8-Bit KV Curriculum Update):** Verified primary sources (`jundot/omlx@v0.8.5` / `v0.8.5rc1`, PRs `#5844` and `#5755`, and `pytorch/pytorch@v2.15.0`), added `OMLX_BENCHMARKS` to `src/lib/model-facts.ts`, added 3-frame zero-JS bilingual figure `t11-omlx-dual-engine` (`272` total figures across `238/239` lessons), updated bilingual Lessons `11.4`, `7.5`, and `8.9`, wired pinned `jundot/omlx@v0.8.5` into `Home.astro`, extended `tests/content-pins.test.mjs` for global `jundot/omlx@v0.8.5` and `pytorch/pytorch@v2.15.0` pins + hardware attribution, updated Track 11 triage ledger and all root docs (`README.md`, `AGENTS.md`, `CLAUDE.md`, `PRODUCT.md`, `FOR_YOU_KNOW.md`, `MEMORY.md`, `CHANGELOG.md`), and bumped `wrangler.jsonc` `compatibility_date` to `2026-12-04`.
 - **Phase 9 (`0.23.0` ANEMLL Forge TP2 Case Study, Adversarial Review & 4-Layer Security Audit):** Ingested primary MIT source `Anemll/anemll-forge@1f6005666a5e2a7b0e147d9613431319aa2edb08` (`docs/papers/tp2-two-mac/paper.md` + `prefill_matched_27nov.csv`, `decode_summary_27nov.csv`, `decode_per_task_27nov.csv`) and `Anemll/tb4-rdma-enabler@be00b1a206daf846893e8f00d252b82a99a16baf`, red-teamed architecture with `gpt-6.2-astra` (high), added `ANEMLL_TP2` to `src/lib/model-facts.ts`, created bilingual Lesson `11.6` + 3 derived zero-JS figures (`251` total figures across `238/239` lessons), updated Track 11 metadata, triage ledger, cross-references (`7.5`, `9.6`, `9.9`, `11.5`), and `Home.astro`. Ran a 4-layer full-project security audit (`docs/audits/2026-11-30-security-audit.md`: 0 confirmed on Website, CI/CD, `qwen-local-lab`; 4 confirmed in `examples/agent-engineering/` — fixed `privilege.py` O(N) delimiter matcher with `_next_closing_angle` + collision-free recursive `_scrub_secret`, `interpreter.py` `dir_fd` + pre-`fdopen` `os.fstat` regular-file check, and `tools/client.py` monotonic deadline + `MAX_NOTIFICATIONS = 256` + bounded `StdioTransport` queue + subscription timeout cancellation + dict guards; synced `16.4`/`17.4` excerpts). Ran fresh adversarial review (`gpt-6.2-sol`, high) resolving all 10 findings plus 5 independent-verifier refinements (derived `tp2PrefillDropPct` in Figure 2, `https://`-anchored `PINNED` + body-level `1.69×`/`1.96×` assertions, and the 3 Python edge cases above), and pruned `test_stdio_transport_uses_bounded_line_queue` under `mneves-prune-tests` + `cccc`.

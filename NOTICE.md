@@ -10,12 +10,7 @@ See `package.json`. All runtime and build dependencies are OSI-licensed; run
 
 ## Fonts
 
-**Deep Dive Sans** is the self-hosted display font for headings and interface
-labels. It is a renamed weight and glyph subset of **Mona Sans** (GitHub's
-Mona Sans Project, Reserved Font Name "Mona"), derived by
-`scripts/subset-font.mjs` from `@fontsource-variable/mona-sans`. The
-[SIL Open Font License 1.1 and original copyright notice](public/licenses/deep-dive-sans.txt)
-are served with the site. Body text and data use system fonts.
+Runtime typography across headings, body prose, interface labels, and tabular numeric data uses zero-network system font stacks (`src/styles/tokens.css`), so no webfont file ships to browsers (`0 B` font transfer since `0.26.0`). Earlier revisions bundled a Mona Sans subset (`Deep Dive Sans`); both the font binary and `scripts/subset-font.mjs` have been removed.
 
 The social cards under `/og/` are drawn at build time by
 `src/lib/og-render.ts`, which turns card text into vector outlines with the

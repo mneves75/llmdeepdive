@@ -103,7 +103,8 @@ function unit(key: string, salt: string): number {
   return hash(`${salt}:${key}`) / 0x1_0000_0000
 }
 
-const round = (value: number): number => Math.round(value * 10) / 10
+const round = Math.round
+const round1 = (value: number): number => Math.round(value * 10) / 10
 
 const MIN_RADIUS = 2.2
 const MAX_RADIUS = 6
@@ -207,7 +208,7 @@ function layoutBand(
         tier: track.tier,
         x: round(offsetX + x * scale),
         y: round(offsetY + y * scale),
-        r: round(r),
+        r: round1(r),
         inDegree: degree,
       }
     })
@@ -260,9 +261,9 @@ export function constellationViewBox(constellation: SkyConstellation, padding = 
   return `${round(x)} ${round(y)} ${round(width)} ${round(height)}`
 }
 
-/** SVG path data for a constellation's lines, in course order. */
+/** SVG path data for a constellation's lines, in course order (omits redundant `L`). */
 export function constellationPath(constellation: SkyConstellation): string {
-  return constellation.stars.map((star, index) => `${index === 0 ? 'M' : 'L'}${star.x} ${star.y}`).join(' ')
+  return constellation.stars.map((star, index) => `${index === 0 ? 'M' : ''}${star.x} ${star.y}`).join(' ')
 }
 
 /** Total path length, for stroke draw-on animation (`pathLength` normalises it, this sizes the dash). */

@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const CONTENT_ROOT = resolve(process.env.LLMDEEPDIVE_CONTENT_ROOT ?? 'src/content')
 export const LESSONS_ROOT = resolve(CONTENT_ROOT, 'lessons')
@@ -51,7 +52,7 @@ function parseScalar(raw, file, field) {
       return JSON.parse(value)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
-      throw new Error(displayPath(file) + ': cannot parse ' + field + ': ' + detail)
+      throw new Error(displayPath(file) + ': cannot parse ' + field + ': ' + detail, { cause: error })
     }
   }
   return value
@@ -131,21 +132,37 @@ export function objectArrayField(frontmatter, field, file) {
   return result
 }
 
-export function readLessons() {
-  if (!existsSync(LESSONS_ROOT)) {
-    throw new Error(displayPath(LESSONS_ROOT) + ' does not exist')
+export function readLessons(contentRoot = resolve(process.env.LLMDEEPDIVE_CONTENT_ROOT ?? 'src/content')) {
+  const lessonsRoot = resolve(contentRoot, 'lessons')
+  if (!existsSync(lessonsRoot)) {
+    throw new Error(displayPath(lessonsRoot) + ' does not exist')
   }
-  const files = walkFiles(LESSONS_ROOT, LESSON_EXTENSIONS)
+  const files = walkFiles(lessonsRoot, LESSON_EXTENSIONS)
   if (files.length === 0) {
-    throw new Error(displayPath(LESSONS_ROOT) + ' contains no lesson files')
+    throw new Error(displayPath(lessonsRoot) + ' contains no lesson files')
   }
   return files.map((file) => {
     const parsed = splitFrontmatter(file)
-    const relativeParts = relative(LESSONS_ROOT, file).split(sep)
+    const relativeParts = relative(lessonsRoot, file).split(sep)
     const locale = relativeParts[0] ?? ''
     const id = stringField(parsed.frontmatter, 'id', file)
     return { file, locale, id, ...parsed }
   })
+}
+
+// Maps a lesson source file to the exact route directory its HTML is built into,
+// as a path relative to dist/. Compare it for equality, never as a substring: the
+// en route "lessons/<track>/<id>" is itself a substring of the pt-br route
+// "pt-br/lessons/<track>/<id>", so a loose match charges every lab twice.
+export function lessonRoutePath(lesson) {
+  const match = /lessons[\\/](en|pt-br)[\\/]([^\\/]+)[\\/](.+)\.mdx?$/u.exec(lesson.file)
+  if (!match) return ''
+  const [, locale, track, id] = match
+  return (locale === 'en' ? ['lessons', track, id] : ['pt-br', 'lessons', track, id]).join('/')
+}
+
+export function figureIds(body) {
+  return Array.from(body.matchAll(/<Figure\s+id="([^"]+)"\s*\/>/gu), match => match[1])
 }
 
 export function wordCount(text) {
@@ -172,12 +189,30 @@ export function fileSize(file) {
   return statSync(file).size
 }
 
-export function finish(name, failures, success) {
+export function formatOutcome(name, failures, success) {
   if (failures.length > 0) {
-    console.error(name + ' FAIL — ' + failures.length + ' issue(s)')
-    for (const failure of failures) console.error('- ' + failure)
-    process.exitCode = 1
-    return
+    const stderr = [name + ' FAIL — ' + failures.length + ' issue(s)', ...failures.map((f) => '- ' + f)].join('\n')
+    return { status: 1, stdout: '', stderr, failures }
   }
-  console.log(name + ' PASS — ' + success)
+  return { status: 0, stdout: name + ' PASS — ' + success, stderr: '', failures }
+}
+
+export function printOutcome(outcome) {
+  if (outcome.stdout) console.log(outcome.stdout)
+  if (outcome.stderr) console.error(outcome.stderr)
+  return outcome.status
+}
+
+export function isDirectRun(metaUrl) {
+  if (!process.argv[1]) return false
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(metaUrl))
+  } catch {
+    return resolve(process.argv[1]) === fileURLToPath(metaUrl)
+  }
+}
+
+export function finish(name, failures, success) {
+  const outcome = formatOutcome(name, failures, success)
+  if (printOutcome(outcome) !== 0) process.exitCode = 1
 }

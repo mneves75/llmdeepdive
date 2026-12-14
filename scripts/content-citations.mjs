@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { displayPath, finish, hasField, objectArrayField, readLessons, stringField } from './content-utils.mjs'
+import { displayPath, formatOutcome, hasField, isDirectRun, objectArrayField, printOutcome, readLessons, stringField } from './content-utils.mjs'
 
 const REQUIRED_FIELDS = ['title', 'authors', 'year', 'url']
 
-try {
-  const lessons = readLessons()
+export function runContentCitations(options = {}) {
+  try {
+    const lessons = options.lessons ?? readLessons(options.contentRoot)
   const failures = []
   for (const lesson of lessons) {
     const hasCitations = hasField(lesson.frontmatter, 'citations')
@@ -31,8 +32,13 @@ try {
       if (missing.length) failures.push(displayPath(lesson.file) + ': citation ' + (index + 1) + ' missing ' + missing.join(', '))
     })
   }
-  finish('content:citations', failures, lessons.length + ' lessons have one valid citation policy')
-} catch (error) {
-  console.error('content:citations FAIL — ' + (error instanceof Error ? error.message : String(error)))
-  process.exitCode = 1
+    return formatOutcome('content:citations', failures, lessons.length + ' lessons have one valid citation policy')
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: 'content:citations FAIL — ' + (error instanceof Error ? error.message : String(error)), failures: [] }
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  const outcome = runContentCitations()
+  if (printOutcome(outcome) !== 0) process.exitCode = 1
 }

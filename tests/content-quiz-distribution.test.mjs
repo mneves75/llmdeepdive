@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { runContentParity } from '../scripts/content-parity.mjs'
 
 function runFixture(positions, optionsFor = () => ['A', 'B', 'C', 'D']) {
   const root = mkdtempSync(join(tmpdir(), 'llmdeepdive-quiz-positions-'))
@@ -37,11 +37,7 @@ Body.
       )
     }
   }
-  const result = spawnSync(process.execPath, [resolve('scripts/content-parity.mjs')], {
-    cwd: process.cwd(),
-    env: { ...process.env, LLMDEEPDIVE_CONTENT_ROOT: root },
-    encoding: 'utf8',
-  })
+  const result = runContentParity({ contentRoot: root })
   rmSync(root, { recursive: true, force: true })
   return result
 }
@@ -110,7 +106,7 @@ test('content parity rejects a track with no lessons', () => {
     writeFileSync(join(root, 'tracks', locale, '2-empty.json'), '{}\n')
     writeFileSync(join(lessons, '1.1-test.mdx'), `---\nid: "1.1-test"\ntrack: "1-track"\nlocale: "${locale}"\nquiz:\n  - question: "Q?"\n    options: ["Option one", "Option two"]\n    correctIndex: 0\n    explanation: "Because."\n---\nBody.\n`)
   }
-  const result = spawnSync(process.execPath, [resolve('scripts/content-parity.mjs')], { cwd: process.cwd(), env: { ...process.env, LLMDEEPDIVE_CONTENT_ROOT: root }, encoding: 'utf8' })
+  const result = runContentParity({ contentRoot: root })
   rmSync(root, { recursive: true, force: true })
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /track "2-empty" has no lessons in en/u)
