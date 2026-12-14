@@ -28,41 +28,41 @@ colors:
   caution: "light-dark(#7d5d00, #f1cd6b)"
 typography:
   display:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "clamp(2.5rem, 5.8vw, 6rem)"
     fontWeight: 860
     lineHeight: 0.99
     letterSpacing: "-0.055em"
     fontVariation: "'wdth' 89"
   numeral:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "clamp(4rem, 3rem + 5vw, 7.5rem)"
     fontWeight: 860
     lineHeight: 0.8
     letterSpacing: "-0.04em"
     fontVariation: "'wdth' 125"
   headline:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "clamp(2rem, 1.2rem + 3vw, 3.75rem)"
     fontWeight: 760
     lineHeight: 0.96
     letterSpacing: "-0.03em"
     fontVariation: "'wdth' 118"
   lesson-title:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "clamp(2.5rem, 1.7rem + 3.35vw, 5.4rem)"
     fontWeight: 760
     lineHeight: 0.99
     letterSpacing: "-0.03em"
     fontVariation: "'wdth' 90"
   title:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 760
     lineHeight: 1.1
     letterSpacing: "-0.03em"
   plate-name:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontWeight: 760
     letterSpacing: "-0.03em"
     fontVariation: "'wdth' 100"
@@ -77,7 +77,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.7
   label:
-    fontFamily: "Deep Dive Sans, Deep Dive Sans Fallback, Avenir Next, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 640
     lineHeight: 1.2
@@ -216,7 +216,7 @@ stops under reduced motion.
 - A white desk plate and a neutral night plate, with one meaning per pigment in both editions.
 - Tier pigments that follow stellar spectral class, from hot blue to brown-dwarf magenta.
 - Course state drawn as marks: open ring, filled star, crimson reticle.
-- Deep Dive Sans, derived from Mona Sans, for display. System stacks for reading and data.
+- Zero-network system display and reading stacks (`0 B` font transfer since `0.26.0`), paired with system monospace for data.
 - Hairline rules, shallow radii, no rest shadows.
 - One shared ambient clock for the sky, the comet and the instrument.
 
@@ -320,19 +320,15 @@ defect, and the contrast gate fails one above chroma 0.01.
 
 ## Typography
 
-**Display Font:** self-hosted Deep Dive Sans (weight 400–860), with a
-metric-adjusted local Deep Dive Sans Fallback followed by Avenir Next, Segoe UI and
-system-ui. Slow loads keep the local face for the current navigation.
+**Display Font:** zero-network system stack (`Avenir Next`, `Segoe UI`, `system-ui`, `-apple-system`, `sans-serif`), removing webfont download and font-swap layout shifts while keeping display weight and tight tracking.
 **Body Font:** Avenir Next with Segoe UI, system-ui, Roboto and Arial
 fallbacks; zero network.
 **Data Font:** ui-monospace with SFMono-Regular, Cascadia Mono and Consolas.
 
-**Character:** A wide, heavy grotesque whose width axis is part of the motion
-vocabulary, set against a calm humanist system face for long reading. Data
-reads as data: tabular numerals wherever a number is set.
+**Character:** Tight, high-weight humanist display headlines set against calmer reading body copy. Data
+reads as data: tabular numerals (`font-variant-numeric: tabular-nums`) wherever a dynamic number is set.
 
-The weight scale is 400 / 520 / 640 / 760 / 860; the width scale is 82%,
-100%, 118% and 125%. Headings use weight 760, line height 0.96, tracking
+The weight scale is 400 / 520 / 640 / 760 / 860. Headings use weight 760, line height 0.96, tracking
 -0.03em, balanced wrapping, and may break a word that is too long for the
 fallback face.
 
@@ -585,7 +581,7 @@ self-attention, residual add, RMSNorm, feed-forward, residual add, LM head.
 
 ### Mark and social cards
 
-The wordmark pairs two weights of Mona Sans with a crimson instrument tile.
+The wordmark pairs two weights of the system display face with a crimson instrument tile.
 The dial turns on hover or keyboard focus. The favicon keeps its high-contrast
 night tile for small browser tabs. Social cards (1200 × 630) place the current
 tier in the left margin and the upper row of four rings. The largest type is

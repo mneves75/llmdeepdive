@@ -14,6 +14,7 @@ pnpm dev                 # astro dev
 pnpm build               # static output to dist/
 pnpm typecheck           # astro check --minimumSeverity error, 0 errors required
 pnpm lint                # ast-grep scan; no-explicit-any is error-severity
+pnpm models:check        # EveryState TLA+ specs, bug controls & TS reducer conformance
 pnpm test                # node --experimental-strip-types --test "tests/**/*.test.mjs"
 pnpm content:parity      # EN/pt-BR lesson + track parity, incl. structural metadata
 pnpm content:stubs       # no TODO/TBD/Lorem, word floor
@@ -24,9 +25,10 @@ pnpm content:figures     # every <Figure id> resolves; both locales; labels diff
 pnpm content:excerpts    # every `# file: examples/...` code block matches that file verbatim
 pnpm links               # every internal link in dist/ resolves (runs in build)
 pnpm a11y:contrast       # accessible contrast ratios; neutral dark grounds/inks
+pnpm graphics:check      # 2,608 desktop/mobile rendered figure frames & LayerMap
 pnpm render:check        # Chromium/WebKit/Firefox checks (needs `pnpm build` + Playwright browsers)
 pnpm verify:learning     # lesson-completion record in Chromium and WebKit (needs `pnpm build`)
-pnpm budget              # per-route JS/CSS budget
+pnpm budget              # per-route 13 KB initial JS / 70 KB CSS budget
 pnpm privacy             # no machine path, account subdomain or unknown email
 pnpm audit --audit-level=high
 pnpm bench --target staging --iter 20   # needs BENCH_STAGING_URL, or --base <url>
@@ -61,7 +63,7 @@ For `examples/agent-engineering/` (`uv` project): see [docs/agents/reference.md]
 ## Non-negotiable invariants
 
 1. **No HTML is ever personalised.** Every page is byte-identical; learner progress lives only in `localStorage` (`ldd:complete:<locale>:<id>`, `ldd:last:<locale>`), applied after render by `progress-client.ts`.
-2. **Nothing a learner writes leaves the browser.** Static-only site: no API, no DB, no server-side state (structural privacy promise).
+2. **Nothing a learner writes leaves the browser.** Static-only site: no API, no DB, no server-side state (structural privacy promise). Client UI state lives in explicit reducers under `src/lib/machines/`, backed by TLA+ models in `docs/models/`.
 3. **A missing translation fails the build.** Astro i18n `fallback` is deliberately unset; `pnpm content:parity` gates parity.
 4. **Three.js is never on the critical path.** Dynamic `import()` behind `IntersectionObserver`, WebGL check, and `.catch()`. Poster renders first; one `Stage` / WebGL context per page. Cancel cleanly via Navigation API `navigate` (never `beforeunload`). Signal Observatory (`COMPONENTS` ports/drawer/links) and 3D Sky geometry/envelope rules are in [docs/agents/reference.md](docs/agents/reference.md#signal-observatory--3d-sky-contracts).
 5. **No `any`.** Use `unknown` + type guards (`pnpm lint` runs `ast-grep scan` and fails CI).

@@ -1,6 +1,6 @@
 # ADR 0002 — A self-hosted display face, linked CSS and JS, class scoping
 
-- **Status:** Accepted (updated 2026-12-01 for 0.24 instanced font subset)
+- **Status:** Partially superseded (`0.26.0`, 2026-12-14 — runtime webfont removed; linked CSS/JS & class scoping retained)
 - **Date:** 2026-10-03
 - **Supersedes:** the "zero-network-font" rule in DESIGN.md and MEMORY.md (0.1–0.8)
 
@@ -58,6 +58,10 @@ Two budgets constrained the redesign:
 
 Together, 3–5 took the worst lesson route from 87.5 KB to 67.2 KB of
 render-blocking CSS, under the unchanged 72 KB budget.
+
+## 0.26.0 Addendum — Zero-network display stack & tightened budgets
+
+In `0.26.0`, wire-byte hillclimbing removed `Deep Dive Sans` (`src/assets/fonts/deep-dive-sans.woff2`, `scripts/subset-font.mjs`, and `public/licenses/deep-dive-sans.txt`) completely, bringing runtime webfont network transfer to **`0 B`**. Display headings and UI labels now resolve to zero-network system stacks in `src/styles/tokens.css` (`'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif`) with `font-variant-numeric: tabular-nums` on dynamic counters so first paint never waits for or swaps a font (`0.000000` cold and interactive CLS). Decisions 2–5 above remain active: build-time satori PNG social cards still embed `@fontsource/mona-sans` and `@fontsource/roboto`, component CSS/JS stay externalized (keeping the CSP line well under 1,900 chars), and `scripts/bundle-budget.mjs` now gates per-route budgets at **`13 KB` initial JS** and **`70 KB` render-blocking CSS** (~64.6 KB CSS / ~10.3 KB JS worst route).
 
 ## Consequences
 
