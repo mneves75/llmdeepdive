@@ -1,4 +1,4 @@
-# 0.26.0 progress
+# 0.26.1 progress
 
 Audit reports:
 - `docs/audits/graphics.md`
@@ -14,6 +14,8 @@ Audit reports:
 Test status: `tests.json`.
 
 ## Done
+
+- **Phase 12 (`0.26.1` Mid-Navigation Dynamic-Import Guard & Live Hotfix):** Reproduced the live `0.26.0` WebKit/Firefox `/explore/` → CTA `pageerror` locally via Stage-1 `EXPLORER_STAGE_CHUNK` checks in `scripts/render-check.mjs` (confirmed 8 red failures on unpatched `main`); guarded `src/lib/explorer-client.ts` with Navigation API `navigate`/`navigateerror` + persisted `pageshow` + `[data-nowebgl]` failure fallback, guarded `src/lib/base-runtime.ts` and `src/lib/core-runtime.ts` lazy imports, wrapped `src/lib/learning-client.ts` `JSON.parse(encodedAnswers)` in `try/catch`, documented Cloudflare `enable_js: false` in `docs/agents/reference.md`, and bumped `package.json` to `0.26.1`.
 
 - **Phase 11 (`0.26.0` Graphics Overhaul, `>50%` Wire-Byte Hillclimb, Zero CLS, EveryState TLA+ & Invariant Proofs):** Audited all 272 figures across 2,608 rendered frames (`0/64` chart-label collisions, `0/60` flow overflows, shared matrix scales, real 40-float Qwen3.8-27B embeddings, interactive 64-layer `LayerMap.astro`, `7.1`/`7.4` `248,320` vs `248,077` vocab clarity, CI `pnpm graphics:check`); cut cold-load wire bytes `-50.6%` to `-84.9%` (`0 B` webfont transfer, lazy Explorer/Search/Sky, unified `LabShell.astro`, `15,152` exec LOC, `13 KB` JS / `70 KB` CSS budgets); extracted 5 explicit EveryState TLA+ state machines + 4 `.bug.cfg` controls + 6 TS traces (`pnpm models:check`) and Mulberry32 seeded property tests (`tests/invariants-property.test.mjs`, `366` tests in `< 1s`); eliminated load (`1,120` returning + `1,120` fresh) and interaction (`64` flows, quiz `0.853257 -> 0`, explorer `0.003885 -> 0`) CLS to `0.000000`; benchmarked `@ui-sdk/core` empirically; upgraded deps (`astro@7.5.1`, `three@0.187.0`, `typescript@6.0.3`, `wrangler@4.173.1`); bumped `wrangler.jsonc` `compatibility_date` to `2026-12-14` and `security.txt` `Expires` to `2027-12-01`.
 

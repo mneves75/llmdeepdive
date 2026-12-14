@@ -3,6 +3,17 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.1] — 2026-12-14
+
+Hotfix for live `/explore/` mid-navigation dynamic import rejections in WebKit and Firefox, lazy runtime hardening, `render:check` Stage-1 regression coverage, and edge Bot Management alignment.
+
+### Fixed
+
+- **Mid-navigation dynamic import rejections (`src/lib/explorer-client.ts`, `src/lib/base-runtime.ts`, `src/lib/core-runtime.ts`):** Added `.catch()` handlers and Navigation API (`navigate` / `navigateerror` + persisted `pageshow`) cancellation guards on `explorer-client.ts`'s lazy `import('./explorer-stage')` (preventing unhandled `pageerror` rejections when leaving `/explore/` while chunks are in flight and showing `[data-nowebgl]` fallback + poster restoration on genuine failures), guarded the lazy `sampling-preview` / `sky-client` imports in `base-runtime.ts`, and deduplicated/guarded hover-warm vs click `search-entry` loads in `core-runtime.ts`.
+- **Quiz answer parse resilience (`src/lib/learning-client.ts`):** Wrapped build-time `data-correct` `JSON.parse` in `try/catch` so a malformed attribute skips cleanly instead of interrupting later quiz mounts.
+- **Regression harness (`scripts/render-check.mjs`):** Extended `openExplorer` and `explorerFailures` (and `--self-test`) with `pageerror` tracking and Stage-1 `explorer-stage` mid-navigation and genuine-failure checks across Chromium, WebKit, and Firefox.
+- **Cloudflare Bot Management alignment (`docs/agents/reference.md`):** Documented keeping Cloudflare zone `enable_js: false` alongside `auto_install: false` RUM so the edge never injects challenge-platform inline scripts into byte-identical HTML.
+
 ## [0.26.0] — 2026-12-14
 
 Site-wide graphics and Qwen3.8-27B fidelity overhaul, wire-byte hillclimb (`> 50%` cold-load transfer reduction), zero load and interaction CLS (`0.000000`), formal EveryState TLA+ state machines with seeded property tests, unified labs/LOC consolidation, tightened JS/CSS budgets, and dependency upgrades.

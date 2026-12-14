@@ -131,7 +131,12 @@ export function mountLessonQuiz(env: LearningDomEnv = {}): void {
       msgs?.[5] ?? 'Correct, but this device could not save it. The lesson will not be marked complete.',
     ] as const
 
-    const parsed: unknown = JSON.parse(encodedAnswers)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(encodedAnswers)
+    } catch {
+      continue
+    }
     if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === 'number')) continue
     const correctAnswers: number[] = parsed
     const fieldsets = [...root.querySelectorAll<HTMLFieldSetElement>('fieldset')]

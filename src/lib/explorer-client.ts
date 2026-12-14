@@ -66,6 +66,8 @@ export function mountExplorer(root: HTMLElement): Cleanup {
   const locale = (root.dataset.locale ?? 'en') as Locale
   const canvas = root.querySelector<HTMLCanvasElement>('[data-stage-canvas]')
   const wrap = root.querySelector<HTMLElement>('.stage__canvas-wrap')
+  const poster = root.querySelector<HTMLElement>('[data-poster]')
+  const noWebgl = root.querySelector<HTMLElement>('[data-nowebgl]')
   const isolateBtn = root.querySelector<HTMLButtonElement>('[data-tool="isolate"]')
   const resetBtn = root.querySelector<HTMLButtonElement>('[data-tool="reset"]')
   const rotate = root.querySelector<HTMLInputElement>('[data-tool="motion"]')
@@ -88,7 +90,11 @@ export function mountExplorer(root: HTMLElement): Cleanup {
 
   const cleanups: Cleanup[] = []
   let stageHandle: ExplorerStageHandle | null = null
+  let loadedMount: (typeof import('./explorer-stage'))['mountExplorerStage'] | null = null
   let stageRequested = false
+  let stageSeen = false
+  let leaving = false
+  let poisoned = false
   let disposed = false
 
   const syncDetailPanel = (id: string): void => {
@@ -154,25 +160,76 @@ export function mountExplorer(root: HTMLElement): Cleanup {
     const target = wrap ?? canvas
     const triggerCleanups: Cleanup[] = []
     let io: IntersectionObserver | null = null
+    const mountLoadedStage = (): void => {
+      if (disposed || leaving || stageHandle || !loadedMount) return
+      stageHandle = loadedMount({
+        root,
+        canvas,
+        components,
+        locale,
+        getUIState: () => uiState,
+        dispatchUI,
+        syncDetailPanel,
+        setStageControlsEnabled,
+      })
+    }
     const bootStage = (): void => {
-      if (stageRequested || disposed) return
+      stageSeen = true
+      if (stageRequested || disposed || leaving) return
       stageRequested = true
       io?.disconnect()
       while (triggerCleanups.length) triggerCleanups.pop()?.()
-      void import('./explorer-stage').then(({ mountExplorerStage }) => {
-        if (disposed) return
-        stageHandle = mountExplorerStage({
-          root,
-          canvas,
-          components,
-          locale,
-          getUIState: () => uiState,
-          dispatchUI,
-          syncDetailPanel,
-          setStageControlsEnabled,
+      void import('./explorer-stage')
+        .then(({ mountExplorerStage }) => {
+          if (disposed) return
+          loadedMount = mountExplorerStage
+          mountLoadedStage()
         })
-      })
+        .catch((error: unknown) => {
+          if (disposed) return
+          if (leaving) {
+            poisoned = true
+            return
+          }
+          setStageControlsEnabled(false)
+          if (poster) poster.hidden = false
+          canvas.hidden = true
+          if (noWebgl) noWebgl.hidden = false
+          console.error('[explorer] 3D stage failed to start:', error)
+        })
     }
+
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation ?? null
+    interface NavigateEventFields {
+      destination: { sameDocument: boolean }
+      downloadRequest: unknown
+    }
+    const onNavigate = (event: Event): void => {
+      const { destination, downloadRequest } = event as unknown as NavigateEventFields
+      if (!destination.sameDocument && downloadRequest === null) leaving = true
+    }
+    const onNavigateError = (): void => {
+      leaving = false
+      mountLoadedStage()
+      if (stageSeen && !stageRequested) bootStage()
+    }
+    const onPageshow = (event: PageTransitionEvent): void => {
+      leaving = false
+      if (event.persisted && poisoned) {
+        location.reload()
+        return
+      }
+      mountLoadedStage()
+      if (stageSeen && !stageRequested) bootStage()
+    }
+    navigation?.addEventListener('navigate', onNavigate)
+    navigation?.addEventListener('navigateerror', onNavigateError)
+    window.addEventListener('pageshow', onPageshow)
+    cleanups.push(() => {
+      navigation?.removeEventListener('navigate', onNavigate)
+      navigation?.removeEventListener('navigateerror', onNavigateError)
+      window.removeEventListener('pageshow', onPageshow)
+    })
 
     for (const el of [target, isolateBtn, resetBtn, rotate]) {
       if (!el) continue
@@ -205,6 +262,7 @@ export function mountExplorer(root: HTMLElement): Cleanup {
     disposed = true
     stageHandle?.dispose()
     stageHandle = null
+    loadedMount = null
     for (const fn of cleanups.splice(0)) fn()
   }
 }
