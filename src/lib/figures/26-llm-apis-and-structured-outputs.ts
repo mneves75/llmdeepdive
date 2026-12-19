@@ -150,6 +150,57 @@ export const TRACK_26_FIGURES = {
   },
 
   /**
+   * 26.3 contrasts writing a JSON object token by token under a grammar mask
+   * with scoring closed questions in one forward pass (Gemini Decision 2,
+   * Google Decisions API docs and announcement, 2026-12-15).
+   */
+  '26-3-constrained-vs-decisions': {
+    lesson: '26.3-structured-outputs-and-constrained-decoding',
+    title: {
+      en: 'Writing a JSON answer versus scoring closed questions',
+      'pt-br': 'Escrever uma resposta JSON ou pontuar perguntas fechadas',
+    },
+    caption: {
+      en: 'Constrained decoding repeats a step for every token it writes, so it can return extracted values and tool arguments. A Decisions API stops after reading the input, so it can only return probabilities over answers you listed.',
+      'pt-br': 'A decodificação restrita repete um passo para cada token que escreve e por isso consegue devolver valores extraídos e argumentos de ferramenta. Uma API de decisão para depois de ler a entrada e por isso só devolve probabilidades sobre respostas que você listou.',
+    },
+    steps: [
+      {
+        label: { en: 'Constrained decoding', 'pt-br': 'Decodificação restrita' },
+        caption: {
+          en: 'The model reads the input once, then loops: mask, sample, append. Time and output cost grow with the length of the object.',
+          'pt-br': 'O modelo lê a entrada uma vez e entra em um laço: mascarar, amostrar, anexar. O tempo e o custo de saída crescem com o tamanho do objeto.',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: 'Input + JSON Schema', 'pt-br': 'Entrada + JSON Schema' }, detail: { en: 'schema compiled to a grammar', 'pt-br': 'schema compilado em gramática' }, pigment: 'muted' },
+            { label: { en: 'Read the input', 'pt-br': 'Ler a entrada' }, detail: { en: 'one prefill pass', 'pt-br': 'uma passagem de prefill' }, pigment: 'accent' },
+            { label: { en: 'Write token by token', 'pt-br': 'Escrever token por token' }, detail: { en: 'one masked step per output token', 'pt-br': 'um passo mascarado por token de saída' }, pigment: 'caution' },
+            { label: { en: 'JSON object', 'pt-br': 'Objeto JSON' }, detail: { en: 'can hold free text and tool arguments', 'pt-br': 'aceita texto livre e argumentos de ferramenta' }, pigment: 'success' },
+          ],
+        },
+      },
+      {
+        label: { en: 'Decisions API', 'pt-br': 'API de decisão' },
+        caption: {
+          en: 'The model reads the input once and scores every question in that same pass. Nothing is written, so there are 0 output tokens to wait for or pay for.',
+          'pt-br': 'O modelo lê a entrada uma vez e pontua todas as perguntas nessa mesma passagem. Nada é escrito, então há 0 tokens de saída para esperar ou pagar.',
+        },
+        body: {
+          kind: 'flow',
+          steps: [
+            { label: { en: 'Shared input + questions', 'pt-br': 'Entrada compartilhada + perguntas' }, detail: { en: '1 to 1,000 of type noul, choice or score', 'pt-br': 'de 1 a 1.000, tipo noul, choice ou score' }, pigment: 'muted' },
+            { label: { en: 'Read and score together', 'pt-br': 'Ler e pontuar juntos' }, detail: { en: 'one forward pass, no writing loop', 'pt-br': 'uma passagem direta, sem laço de escrita' }, pigment: 'accent' },
+            { label: { en: 'Probabilities + confidence', 'pt-br': 'Probabilidades + confiança' }, detail: { en: '0 output tokens, about 120–170 ms', 'pt-br': '0 tokens de saída, cerca de 120–170 ms' }, pigment: 'success' },
+            { label: { en: 'Your code decides', 'pt-br': 'Seu código decide' }, detail: { en: 'act above a cutoff, escalate below it', 'pt-br': 'age acima do corte, escala abaixo dele' }, pigment: 'success' },
+          ],
+        },
+      },
+    ],
+  },
+
+  /**
    * 26.4 contrasts an unbounded 50-worker burst against a client-side pacer
    * sized by Little's Law (~2 workers for 500 RPM, 100,000 TPM, 2,000 tokens,
    * 2.0 s latency). Replaces the burst narrative and the step-by-step bucket

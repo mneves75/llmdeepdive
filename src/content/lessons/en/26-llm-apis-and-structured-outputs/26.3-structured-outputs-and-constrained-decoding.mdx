@@ -34,7 +34,15 @@ citations:
     authors: "Austin Wright, Henry Andrews, Ben Hutton, Greg Dennis"
     year: 2022
     url: "https://json-schema.org/draft/2020-12/json-schema-core"
-updated: "2026-12-01"
+  - title: "Decisions API"
+    authors: "Google"
+    year: 2026
+    url: "https://aistudio.google.com/docs/decisions-api"
+  - title: "Gemini Decision 2: A frontier decision model"
+    authors: "Felix Yu, Sarah McCarthy"
+    year: 2026
+    url: "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/"
+updated: "2026-12-19"
 ---
 
 When an LLM talks to another program instead of a human, one stray **markdown fence** (triple backticks like `` ```json `` used to format code in plain text) or missing brace crashes the **downstream pipeline** (the software steps that read the model's output next). Prompting the model with "Reply ONLY in valid JSON, no preamble" gets you to roughly 95% to 99% syntactic reliability, which still means dozens of broken **parses** (attempts by code to read structured text) per ten thousand requests. Constrained decoding replaces polite prompting with a mathematical guarantee inside the sampling loop.
@@ -87,3 +95,28 @@ Good schemas work *with* **autoregressive left-to-right decoding** (generating o
 - **Order keys deliberately.** Place short `evidence` or `reasoning` fields before `label` or `action` fields. Because every emitted token conditions subsequent tokens, the model inspects its own extracted evidence before picking the final classification.
 - **Avoid recursive or wildly dynamic schemas.** Keep objects flat, set `additionalProperties: false` (forbidding unlisted keys), and cap nesting depth; **recursive schemas** (types whose fields can contain copies of themselves) or complex **regular expressions** (text-pattern rules, often called *regex*) inflate FSM compile latency and hit **provider subset limits** (schema features a given vendor does not support).
 - **Handle refusal and truncation.** Check `finish_reason` and any provider `refusal` field before parsing. A `length` **truncation** (cutting output short at the token ceiling) still produces broken JSON even under strict constrained decoding because decoding stopped before the FSM reached its terminal state.
+
+## When you do not need text at all: single-pass Decisions APIs
+
+Some calls never needed text. If your code only asks "is this ticket a refund request?" and then branches, the JSON object is packaging around one judgement, and constrained decoding still writes that packaging one token at a time. A **Decisions API** skips the writing. You send one input and a list of closed questions, the model reads everything in a single **forward pass** (one run of the input through all its layers), and you get back a probability for each allowed answer.
+
+<Figure id="26-3-constrained-vs-decisions" />
+
+Google's Gemini Decision 2 (`gemini-decision-2`, released on December 15, 2026) is a concrete example. One request carries one shared input, which can mix text, images, audio, video and PDFs, plus 1 to 1,000 questions. The input and the questions together must fit in 262,144 tokens. No question sees the others, and each has one of three types:
+
+- **`noul`** is a yes/no question. It returns the probability of yes, from 0 to 1, and a confidence.
+- **`choice`** picks from 2 to 255 options that you list. It returns the top option, the probability of every option, and a confidence.
+- **`score`** rates the input on 2 to 255 ordered **rubric** levels (written descriptions of each grade, from lowest to highest). It returns the average level weighted by probability, the probability of each level, and a confidence that drops when the probability is spread across distant levels.
+
+For example, suppose a severity rubric has levels 0, 1 and 2, and the model gives them probabilities 0.1, 0.6 and 0.3. The score is `0 × 0.1 + 1 × 0.6 + 2 × 0.3 = 1.2`, slightly above the middle level.
+
+The response uses 0 output tokens, and Google reports end-to-end latency of about 120 to 170 ms. Input costs USD 0.10 per million tokens and output costs USD 0. The shared input is billed once per request, and each question adds only its own text. A 3,000-token ticket with 20 questions of 50 tokens each is therefore 4,000 input tokens, or USD 0.0004. Sending those 20 questions in 20 separate requests would bill the ticket 20 times: 61,000 tokens, or USD 0.0061.
+
+The same design sets firm limits:
+
+- **It cannot generate or extract.** A Decisions API does not write free text, copy an invoice number into a JSON field, or fill in the arguments of a tool call. Structured outputs still do those jobs.
+- **`choice` keys are sorted alphabetically before scoring.** A key named `"none_of_the_above"` lands ahead of `"shipping"`, so its name describes a position it does not have. Call the escape option `"other"` and describe when it applies, because the probabilities are always shared among your options even when none fits.
+- **A safety block returns HTTP `400`**, the status code for a rejected request, with no answers inside. Your code needs a branch for that case.
+- **Repeated input is billed again.** There is no context caching between calls and no Batch API. Files cannot be passed as `gs://` (Google Cloud Storage) addresses, and the question instructions accept text only, even when the input is an image.
+
+A probability is still a model's judgement. Before your code acts on a cutoff such as 0.9, check that cutoff against examples labeled by people, as [lesson 29.3](/lessons/29-llm-and-rag-evaluations/29.3-llm-as-a-judge-and-calibration/) does for LLM judges.

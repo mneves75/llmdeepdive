@@ -34,7 +34,11 @@ citations:
     authors: "Patrick Lewis et al."
     year: 2020
     url: "https://arxiv.org/abs/2005.11401"
-updated: "2026-11-26"
+  - title: "Decisions API"
+    authors: "Google"
+    year: 2026
+    url: "https://aistudio.google.com/docs/decisions-api"
+updated: "2026-12-19"
 ---
 
 A busca híbrida da [aula 27.5](/pt-br/lessons/27-retrieval-and-hybrid-search/27.5-bm25-hybrid-search-and-rrf/) costuma colocar a passagem correta entre os 50 primeiros candidatos, mas a única evidência de que você precisa frequentemente estaciona na posição 14 em vez da posição 1. Se a montagem de contexto da [aula 28.2](/pt-br/lessons/28-production-rag-architectures/28.2-baseline-rag-and-context-assembly/) envia apenas 6 trechos, a posição 14 nunca chega ao modelo de linguagem. O *reranking* (reordenação) fecha essa lacuna de precisão: um pontuador mais forte e sensível à consulta examina os 30 a 100 melhores candidatos e promove a evidência real ao topo antes da montagem.
@@ -73,6 +77,16 @@ $$
 
 Como todos os $d_j$ já estão pré-computados antes de a consulta chegar, o MaxSim se reduz a produtos internos em lote e máximos por linha—ordens de grandeza mais rápido por candidato do que rodar autoatenção completa sobre texto concatenado.
 
+## Rerankers de decisão em passagem única: todos os finalistas em uma requisição
+
+Um cross-encoder monta uma sequência separada para cada par consulta–trecho, então 50 candidatos significam 50 sequências. Um *reranker de decisão* coloca a consulta e todos os candidatos do top-K (os K melhores resultados do estágio 1) em uma única entrada compartilhada e faz uma pergunta fechada por candidato. A Decisions API do Google com o Gemini Decision 2, apresentada na [aula 26.3](/pt-br/lessons/26-llm-apis-and-structured-outputs/26.3-structured-outputs-and-constrained-decoding/), funciona assim. O modelo lê a entrada compartilhada em um só *prefill* (a passagem que processa a entrada), pontua as perguntas em paralelo e devolve probabilidades. Como nenhuma resposta é escrita, não há tempo de decode (o tempo gasto produzindo a saída token por token).
+
+Com 20 candidatos numerados, você pode enviar 20 perguntas `score` como `"Quão bem o trecho 7 responde à consulta?"`, cada uma avaliada em níveis ordenados de `"fora do assunto"` a `"responde por completo"`, e ordenar pelas notas devolvidas. Uma pergunta de sim ou não (`noul`) por candidato, como `"O trecho 7 informa o prazo?"`, pode filtrar a lista na mesma requisição. Os candidatos podem ser textos, PDFs ou imagens, então uma página escaneada pode ser ordenada sem antes virar texto.
+
+Os quatro métodos diferem no que o modelo enxerga junto. Um bi-encoder compara dois vetores calculados em separado, e o MaxSim do ColBERT compara vetores de tokens calculados em separado. Um cross-encoder lê a consulta com um trecho. Um reranker de decisão lê a consulta com a lista inteira de finalistas.
+
+Essa leitura conjunta tem um preço a cada consulta: 20 trechos de 300 tokens mais 1.000 tokens de consulta e perguntas somam 7.000 tokens de entrada, ou USD 0,0007 ao preço de USD 0,10 por milhão, sem cache de contexto entre chamadas. Candidatos e perguntas também precisam caber em 262.144 tokens, e o Google informa cerca de 120 a 170 ms por chamada. Esses limites fazem dele uma ferramenta de estágio 2, e você deve comparar a ordenação com a do seu cross-encoder atual, em consultas rotuladas por você, antes de trocar.
+
 ## Escolhendo entre cross-encoders e ColBERT em produção
 
 Cada reranker ocupa um ponto distinto no triângulo entre acurácia, latência e armazenamento (`fp32` e `fp16` são formatos numéricos decimais de 4 bytes e 2 bytes):
@@ -82,6 +96,7 @@ Cada reranker ocupa um ponto distinto no triângulo entre acurácia, latência e
 | Bi-encoder (vetor único) | Um único produto interno | 1 vetor (~3 KiB em 768 dims, fp32) | Recuperação de estágio 1 em milhões de trechos |
 | ColBERT (interação tardia) | MaxSim por token | $N_{\text{tokens}}$ vetores (~32 KiB em 128 tokens × 128 dims, fp16 sem compressão) | Reranker rápido de estágio 2 ou índice multivetor comprimido |
 | Cross-encoder | Autoatenção completa em múltiplas camadas | Nenhum (lê texto bruto na consulta) | Reranker de precisão máxima no estágio 2 sobre top 20–100 |
+| Reranker de decisão (API de passagem única) | Consulta e todos os candidatos em uma entrada compartilhada, uma pergunta por candidato | Nenhum (lê textos, PDFs ou imagens na consulta) | Reranker de estágio 2 para um top-K curto ou multimodal |
 
 Observe o salto de armazenamento no ColBERT: guardar 128 vetores de token de 128 dimensões em fp16 de 2 bytes consome $128 \times 128 \times 2 = 32{,}768$ bytes (32 KiB) por trecho antes de quantização residual (comprimir vetores guardando diferenças compactas em relação a protótipos de referência)—mais de 10 vezes um único vetor fp32 de bi-encoder. Implantações em produção ou comprimem agressivamente os vetores de token (códigos residuais de 2 bits) ou usam ColBERT apenas sobre os 100 melhores candidatos, enquanto cross-encoders atendem cargas que comportam 50 a 120 ms de inferência em GPU para atingir precisão máxima.
 

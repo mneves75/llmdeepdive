@@ -209,7 +209,7 @@ CI's `examples` job runs all four (Postgres as a service container). Rules that 
 
 ## External Systems Reference
 
-- **Published corpus scope:** tracks 0–34 (239 lessons per locale across three parts, with 272 zero-JS animated figures styled from `src/styles/figure.css`); documentation must describe that shipped scope exactly.
+- **Published corpus scope:** tracks 0–34 (239 lessons per locale across three parts, with 273 zero-JS animated figures styled from `src/styles/figure.css`); documentation must describe that shipped scope exactly.
 - **Part 3 (tracks 26–34, AI engineering in production):** derived math for tracks 26–33 lives in `src/lib/engineering-math.ts`, pinned against both locales and the two Part 3 labs (`rag-eval`, `ai-system-budget`) by `tests/engineering-math.test.mjs` and `tests/engineering-content.test.mjs`.
 - **Track 34 (`34-a-model-in-your-browser`, 8 bilingual lessons):** single numeric source of truth for Qwen3-0.6B and `examples/qwen-local-lab/` lives in `src/lib/browser-lab-facts.ts` (structurally separate from `src/lib/model-facts.ts`), with CI's `lab` job rebuilding vendored engines via `fetch_vendor.py`, building `dist/index.html`, and running its Node and Python test suites. The Part 3 plan and frozen inventory live in `docs/plans/ai-engineering-roadmap/`.
 - **Next-token `token-sampling` lab (lesson 7.4):** backed by `src/lib/sampling-math.ts` and `tests/sampling-math.test.mjs`.

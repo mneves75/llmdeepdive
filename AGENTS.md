@@ -4,7 +4,7 @@ How to work in this repo. Read before non-trivial changes. `CLAUDE.md` points he
 
 ## What this is
 
-A free, open-source, bilingual (EN + pt-BR) interactive course on large language models in three parts: how a model works (tracks 0–13), agent systems (tracks 14–25), and AI engineering in production including in-browser models (tracks 26–34, backed by `examples/qwen-local-lab/`), plus `/roadmap/` (239 lessons per locale, 272 zero-JS figures). Static site on Cloudflare Workers, MIT licensed.
+A free, open-source, bilingual (EN + pt-BR) interactive course on large language models in three parts: how a model works (tracks 0–13), agent systems (tracks 14–25), and AI engineering in production including in-browser models (tracks 26–34, backed by `examples/qwen-local-lab/`), plus `/roadmap/` (239 lessons per locale, 273 zero-JS figures). Static site on Cloudflare Workers, MIT licensed.
 
 ## Commands
 
@@ -25,7 +25,7 @@ pnpm content:figures     # every <Figure id> resolves; both locales; labels diff
 pnpm content:excerpts    # every `# file: examples/...` code block matches that file verbatim
 pnpm links               # every internal link in dist/ resolves (runs in build)
 pnpm a11y:contrast       # accessible contrast ratios; neutral dark grounds/inks
-pnpm graphics:check      # 2,608 desktop/mobile rendered figure frames & LayerMap
+pnpm graphics:check      # 2,616 desktop/mobile rendered figure frames & LayerMap
 pnpm render:check        # Chromium/WebKit/Firefox checks (needs `pnpm build` + Playwright browsers)
 pnpm verify:learning     # lesson-completion record in Chromium and WebKit (needs `pnpm build`)
 pnpm budget              # per-route 13 KB initial JS / 70 KB CSS budget

@@ -1,4 +1,4 @@
-# 0.26.1 progress
+# 0.27.0 progress
 
 Audit reports:
 - `docs/audits/graphics.md`
@@ -14,6 +14,8 @@ Audit reports:
 Test status: `tests.json`.
 
 ## Done
+
+- **Phase 13 (`0.27.0` Single-Pass Decisions APIs & Gemini Decision 2):** Checked Google's Decisions API docs and the Gemini Decision 2 announcement, added bilingual coverage to Lessons `26.3`, `28.3`, `28.4` and `29.3`, added the two-frame zero-JS figure `26-3-constrained-vs-decisions` (`273` total figures across `238/239` lessons), updated the Track 26 triage ledger and figure counts, upgraded `astro@7.5.2` and `wrangler@4.176.0`, and bumped `wrangler.jsonc` `compatibility_date` to `2026-12-19`.
 
 - **Phase 12 (`0.26.1` Mid-Navigation Dynamic-Import Guard & Live Hotfix):** Reproduced the live `0.26.0` WebKit/Firefox `/explore/` → CTA `pageerror` locally via Stage-1 `EXPLORER_STAGE_CHUNK` checks in `scripts/render-check.mjs` (confirmed 8 red failures on unpatched `main`); guarded `src/lib/explorer-client.ts` with Navigation API `navigate`/`navigateerror` + persisted `pageshow` + `[data-nowebgl]` failure fallback, guarded `src/lib/base-runtime.ts` and `src/lib/core-runtime.ts` lazy imports, wrapped `src/lib/learning-client.ts` `JSON.parse(encodedAnswers)` in `try/catch`, documented Cloudflare `enable_js: false` in `docs/agents/reference.md`, and bumped `package.json` to `0.26.1`.
 
