@@ -2,6 +2,11 @@
 
 ## Current Direction
 
+- **2026-12-19, 0.27.0: single-pass Decisions APIs (Gemini Decision 2) in Lessons `26.3`, `28.3`, `28.4` and `29.3`.**
+  - Added bilingual sections and the zero-JS figure `26-3-constrained-vs-decisions` (**273 total figures across 238/239 lessons**, 2,616 rendered frames in `pnpm graphics:check`). `26.3` owns the Decisions API facts (limits, price, latency, question types); the other three lessons link to it. Facts come from Google's Decisions API docs and the 2026-12-15 announcement; latency is Google's own figure, not a measurement made here.
+  - Upgraded `astro@7.5.2` and `wrangler@4.176.0`; `compatibility_date` is `2026-12-19`.
+  - `pnpm privacy` scans `git log --all`, so local tool checkpoint refs (`refs/t3/*`) in a clone can fail it on author emails even when the branch is clean. CI clones do not carry those refs.
+
 - **2026-12-14, 0.26.1: mid-navigation dynamic-import guard, lazy runtime & quiz parse hardening, and Stage-1 `render:check` regression coverage.**
   - Fixed live WebKit/Firefox `pageerror` caught by `0.26.0` `verify:live --target production` when clicking `[data-detail-cta]` on `/explore/` while `explorer-stage` (and its static `./three/palette` import) was still downloading: added Navigation API `navigate`/`navigateerror` + persisted `pageshow` + `.catch()` fallback (`[data-nowebgl]`, poster restored) to `src/lib/explorer-client.ts` (preserving `10.3 KB` initial JS budget), guarded `void import(...)` in `src/lib/base-runtime.ts` and deduplicated/guarded `src/lib/core-runtime.ts`, wrapped `learning-client.ts` `JSON.parse(encodedAnswers)` in `try/catch`, extended `scripts/render-check.mjs` + `--self-test` to fail red on Stage-1 `pageerror`/broken loader in all three engines, and documented Cloudflare `enable_js: false` in `docs/agents/reference.md`.
 

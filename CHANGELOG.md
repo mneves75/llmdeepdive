@@ -3,6 +3,20 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.0] — 2026-12-19
+
+Single-pass Decisions APIs (Gemini Decision 2) across structured outputs, reranking, retrieval routing and LLM judges, in English and Portuguese.
+
+### Added
+
+- **Decisions API section in Lesson `26.3` (EN + pt-BR):** Covers one shared multimodal input of up to 262,144 tokens (questions included), 1 to 1,000 independent `noul`, `choice` and `score` questions, 0 output tokens, the 120–170 ms latency Google reports, USD 0.10 per million input tokens with the shared input billed once per request, and the limits: no text generation, field extraction or tool arguments, alphabetical `choice` key sorting, and HTTP `400` on safety blocks.
+- **Zero-JS bilingual figure `26-3-constrained-vs-decisions`:** Two-frame stepped flow comparing constrained decoding with a Decisions API, bringing the course to **273 zero-JS animated figures across 238/239 lessons**.
+- **Applied coverage in Lessons `28.3`, `28.4` and `29.3` (EN + pt-BR):** Decision rerankers with a new comparison-table row, single-pass routers with a confidence threshold and fallback, and probability judges that still need held-out Cohen's kappa against human labels and a generative judge or a person for written failure notes.
+
+### Changed
+
+- **Dependencies and edge config:** Upgraded `astro` to `7.5.2` and `wrangler` to `4.176.0`, and moved `wrangler.jsonc` `compatibility_date` to `2026-12-19`.
+
 ## [0.26.1] — 2026-12-14
 
 Hotfix for live `/explore/` mid-navigation dynamic import rejections in WebKit and Firefox, lazy runtime hardening, `render:check` Stage-1 regression coverage, and edge Bot Management alignment.

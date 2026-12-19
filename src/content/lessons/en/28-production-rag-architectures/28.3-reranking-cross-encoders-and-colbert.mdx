@@ -34,7 +34,11 @@ citations:
     authors: "Patrick Lewis et al."
     year: 2020
     url: "https://arxiv.org/abs/2005.11401"
-updated: "2026-11-26"
+  - title: "Decisions API"
+    authors: "Google"
+    year: 2026
+    url: "https://aistudio.google.com/docs/decisions-api"
+updated: "2026-12-19"
 ---
 
 Hybrid search from [lesson 27.5](/lessons/27-retrieval-and-hybrid-search/27.5-bm25-hybrid-search-and-rrf/) usually gets the right passage into your top 50 candidates, yet the single answer you need often lands at rank 14 instead of rank 1. If your context assembly stage from [lesson 28.2](/lessons/28-production-rag-architectures/28.2-baseline-rag-and-context-assembly/) only keeps 6 chunks, rank 14 never reaches the language model. *Reranking* closes that precision gap: a stronger, query-aware scorer inspects the top 30 to 100 candidates and promotes the true evidence to the top slots before context assembly.
@@ -73,6 +77,16 @@ $$
 
 Because every $d_j$ is precomputed before the query arrives, MaxSim reduces to batched dot products and row-wise maxima—orders of magnitude faster per candidate than running full cross-attention over concatenated text.
 
+## Single-pass decision rerankers: the whole shortlist in one request
+
+A cross-encoder builds a separate sequence for every query–passage pair, so 50 candidates mean 50 sequences. A *decision reranker* puts the query and all top-K candidates (the K best results from stage 1) into one shared input, then asks one closed question per candidate. Google's Decisions API with Gemini Decision 2, introduced in [lesson 26.3](/lessons/26-llm-apis-and-structured-outputs/26.3-structured-outputs-and-constrained-decoding/), works this way. The model reads the shared input in one *prefill* (the pass that processes the input), scores the questions in parallel, and returns probabilities. It writes no answer, so there is no decode time (the time spent producing output token by token).
+
+With 20 numbered candidates, you could send 20 `score` questions such as `"How well does passage 7 answer the query?"`, each rated on ordered levels from `"off topic"` to `"answers it fully"`, and sort by the returned scores. A yes/no `noul` question per candidate, such as `"Does passage 7 state the deadline?"`, can filter the list in the same request. Candidates can be text, PDFs or images, so a scanned page can be ranked without converting it to text first.
+
+The four methods differ in what the model sees together. A bi-encoder compares two vectors computed apart, and ColBERT's MaxSim compares token vectors computed apart. A cross-encoder reads the query with one passage. A decision reranker reads the query with the whole shortlist.
+
+That shared reading has a price on every query: 20 passages of 300 tokens plus 1,000 tokens of query and questions is 7,000 input tokens, or USD 0.0007 at USD 0.10 per million, with no context caching across calls. Candidates and questions must also fit in 262,144 tokens, and Google reports about 120 to 170 ms per call. Those limits make it a stage-2 tool, and you should compare its ranking with your current cross-encoder on your own labeled queries before switching.
+
 ## Choosing between cross-encoders and ColBERT in production
 
 Each reranker sits at a distinct point on the accuracy, latency, and storage triangle (`fp32` and `fp16` refer to 4-byte and 2-byte floating-point number formats):
@@ -82,6 +96,7 @@ Each reranker sits at a distinct point on the accuracy, latency, and storage tri
 | Bi-encoder (single vector) | Single dot product | 1 vector (~3 KiB at 768 dims, fp32) | Stage-1 recall over millions of chunks |
 | ColBERT (late interaction) | Token-level MaxSim | $N_{\text{tokens}}$ vectors (~32 KiB at 128 tokens × 128 dims, fp16 before compression) | Fast stage-2 reranker or compressed multi-vector index |
 | Cross-encoder | Full multi-layer self-attention | None (reads raw text at query time) | Highest-precision stage-2 reranker on top 20–100 |
+| Decision reranker (single-pass API) | Query and all candidates in one shared input, one question per candidate | None (reads raw text, PDFs or images at query time) | Stage-2 reranker for a short or multimodal top K |
 
 Notice the storage jump for ColBERT: storing 128 token vectors of 128 dimensions in 2-byte fp16 takes $128 \times 128 \times 2 = 32{,}768$ bytes (32 KiB) per chunk before residual quantization (compressing vectors by storing compact offsets from reference prototypes)—over 10 times a single fp32 bi-encoder vector. Production deployments either compress token vectors aggressively (2-bit residual codes) or run ColBERT strictly on the top 100 candidates while cross-encoders serve workloads that can afford 50 to 120 ms of GPU inference for maximum accuracy.
 
