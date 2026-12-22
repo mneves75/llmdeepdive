@@ -67,7 +67,7 @@ track in `tests/test_<topic>_*.py`. A track's package may import `domain`,
 
 ## Writer contract (new lessons)
 
-Read first: `AGENTS.md` (Content, Figures, Search metadata), `docs/WRITING.md`
+Read first: `AGENTS.md` (Content), `docs/agents/reference.md` (Figures, Search metadata), `docs/WRITING.md`
 (voice, Portuguese), the plan's section for your track, and one existing lesson
 such as `src/content/lessons/en/8-building-and-serving-stacks/8.5-sglang.mdx`
 for frontmatter shape.
@@ -84,7 +84,7 @@ Frontmatter, exactly as `inventory.json` says: `id`, `track`, `order`, `tier`,
 - `summary`: one or two plain sentences; never " — and " or " — e ".
 - `analogy`: one paragraph that also says where the comparison stops.
 - `teachBack.prompt`: a *changed scenario*, not "explain X". `modelAnswer`:
-  the full reasoning, sentences under about 20 words.
+  the full reasoning, one claim per sentence (`docs/WRITING.md`).
 - `quiz`: exactly three items. Item *k* uses `correctIndex` =
   `correctIndexPattern[k]` from the inventory, in both locales (that pattern
   satisfies `content:parity`'s position rule). Four options each. At least one
@@ -96,12 +96,14 @@ Frontmatter, exactly as `inventory.json` says: `id`, `track`, `order`, `tier`,
   version, papers, the vendor's own engineering post), each with the year it
   states. No blog summaries. A framework claim cites the doc page for the
   pinned version or the source file at the pinned tag.
-- `updated`: `"2026-10-18"`. The integrator restamps it before each commit if
-  the commit date differs.
+- `updated`: the date of the commit that adds or changes the lesson
+  (`tests/content-dates.test.mjs` compares the two).
 
 Body:
 
-- 900–1,600 words in English; pt-BR is a real translation of the same lesson
+- Long enough to carry the worked case, the general rule and the exercise
+  section in full; `content:stubs` fails a body under 400 words. pt-BR is a
+  real translation of the same lesson
   (same headings, examples, numbers, code, math and figures).
 - Open with a concrete question and a worked case from the purchasing
   assistant; define every term at first use; `##` headings that name the

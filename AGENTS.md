@@ -89,4 +89,4 @@ For `examples/agent-engineering/` (`uv` project): see [docs/agents/reference.md]
 
 ## Docs
 
-Read `MEMORY.md` when opening the repo, `DESIGN.md` before visual work, `PRODUCT.md` before product copy, `docs/WRITING.md` before lesson prose, `SECURITY.md` for disclosure/credential runbooks, and [docs/agents/reference.md](docs/agents/reference.md) for deep technical contracts.
+Read `MEMORY.md` when opening the repo (the newest entry under Current Direction, then Project Environment, Durable Decisions and Known Pitfalls; older Current Direction entries are release history to search when a past decision matters), `DESIGN.md` before visual work, `PRODUCT.md` before product copy, `docs/WRITING.md` before lesson prose, `SECURITY.md` for disclosure/credential runbooks, and [docs/agents/reference.md](docs/agents/reference.md) for deep technical contracts.

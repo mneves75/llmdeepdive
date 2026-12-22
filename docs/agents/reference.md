@@ -1,6 +1,6 @@
 # AGENTS Reference — llmdeepdive.com
 
-Detailed architecture contracts, domain invariants, Cloudflare edge mechanics, and external systems references moved from root [AGENTS.md](../../AGENTS.md) so the root entrypoint stays compact.
+Detailed architecture contracts, domain invariants, Cloudflare edge mechanics, and external systems references behind root [AGENTS.md](../../AGENTS.md), which stays compact.
 
 ---
 
@@ -134,7 +134,7 @@ There is no API, no database and no server-side state. The consequence worth kee
 ## Content, Assessments, MathML & Layout Traps
 
 - Lessons: `src/content/lessons/{en,pt-br}/<track>/<id>.mdx`. Schema in `src/content.config.ts` (Astro 7 path, Zod 4).
-- **How lessons are written lives in `docs/WRITING.md`**: the reader is a junior developer, every new term is defined where it first appears, a worked case comes before the general formula, and a rewrite never changes what a lesson claims. Read it before writing or revising prose.
+- **How lessons are written lives in `docs/WRITING.md`**: the reader is a first-year university student in any field who has never written a program, every new term is defined where it first appears, a worked case comes before the general formula, and a rewrite never changes what a lesson claims. Read it before writing or revising prose.
 - Every lesson is **concept → analogy → optional lab → teach-back → quiz**. A lesson completes only when the teach-back is ≥80 characters and ≥15 words *and* the quiz is answered correctly. `pnpm verify:learning` drives the built lesson page in Chromium and WebKit to check that rule and that a reload never withdraws a recorded completion; the unit suite fakes the script ordering that makes the reload case real.
 - **Quiz answers must not be guessable by length.** `content:parity` fails a locale where the correct option is uniquely the longest in more than 20% of items or uniquely the shortest in more than 35%, and any track over half in either direction; it also fails a track whose answer positions repeat. Changing an existing option is an *assessment repair* (`docs/WRITING.md`), reviewed on another model, because a swapped option once left an answer key pointing at a wrong answer with every gate green.
 - Markdown runs on the **unified** pipeline, pinned over Astro 7's Sätteri default — see `docs/adr/0001`. Math, callouts (`:::note`, `:::insight`, `:::warning`, `:::caveat`), heading anchors and Shiki all work; verify against emitted HTML if you change the pipeline.

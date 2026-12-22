@@ -1,8 +1,9 @@
 # Writing lessons
 
-How lesson prose is written here, in both languages. AGENTS.md owns the
-mechanical rules (numbers, notation, pins, figures, dates); this file owns the
-voice. Read both before writing or revising a lesson.
+How lesson prose is written here, in both languages. AGENTS.md and
+`docs/agents/reference.md` own the mechanical rules (numbers, notation, pins,
+figures, dates); this file owns the voice. Read all three before writing or
+revising a lesson.
 
 ## The reader
 

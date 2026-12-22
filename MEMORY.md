@@ -590,14 +590,14 @@
 
 - Web-only Astro 7 static site: no iOS/Android app, Metro, API, database or
   Worker bindings. Cloudflare serves `dist/` as static assets.
-- Use pnpm 11.17 with Node >=22.13; CI runs Node 22.13. Build with `pnpm build`
+- Use pnpm 11.17 with Node >=22.23.4; CI runs Node 22.23.5. Build with `pnpm build`
   and validate production output with `pnpm preview` in a real browser.
 
 ## Durable Decisions
 
-- **The CSP is one `_headers` line with 369 characters of headroom.**
+- **The CSP is one `_headers` line with a hard length limit.**
   Cloudflare drops a line over 2,000 chars and the site then serves no CSP at
-  all, silently, with every local gate green. Measured at 1,531 in 0.6.4;
+  all, silently, with every local gate green.
   `gen-headers.mjs` fails the build over 1,900 and `tests/rendered-html.test.mjs`
   asserts the same. Each distinct inline `<style>` costs
   ~110 chars (hashed into both `style-src` and `style-src-elem`), each inline
@@ -629,7 +629,7 @@
   expert/trunk streaming and the distinction between process RSS, disk capacity
   and generation speed in both locales, using upstream revision `ac1584a`.
   The engine and checkpoint remain external; measurement guidance is in
-  `AGENTS.md` under **External systems reference**.
+  `docs/agents/reference.md` under **External Systems Reference**.
 - **A review sweep is worth more than another gate.** 0.6.0's nine fresh-context
   readers found thirty-odd real defects — wrong arithmetic, a wrong float format,
   forbidden claims, an ownership violation — across a corpus where every gate was
@@ -649,9 +649,9 @@
 
 - Use the star chart and the instrument to encode real curriculum, model, and
   evidence relationships; graticules and stars are never wallpaper.
-- Preserve static byte-identical HTML. Body text stays on system fonts; since
-  0.9 headings use the self-hosted Mona Sans (ADR 0002), so keep the
-  wide-font render sweep for the swap and fallback.
+- Preserve static byte-identical HTML. Headings and body text use system font
+  stacks (`src/styles/tokens.css`), whose metrics vary by machine, so keep the
+  forced wide-font render sweep.
 - Core explorer content is server-rendered. Three.js remains an optional, lazy
   enhancement behind WebGL detection.
 - English and pt-BR surfaces are equivalent, including technical fact values.
