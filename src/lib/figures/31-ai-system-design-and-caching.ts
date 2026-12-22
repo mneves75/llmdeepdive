@@ -101,8 +101,8 @@ export const TRACK_31_FIGURES = {
       {
         label: { en: 'Prefix (KV) cache', 'pt-br': 'Cache de prefixo (KV)' },
         caption: {
-          en: 'Works even when every user question is unique. Reuses prefilled attention key–value blocks for the static leading prompt, discounting cached input tokens by 50–90% and trimming TTFT proportionally to the cached share with zero correctness risk.',
-          'pt-br': 'Funciona mesmo quando toda pergunta do usuário é inédita. Reutiliza blocos key–value pré-processados do prefixo estático, dando 50–90% de desconto nos tokens de entrada em cache e reduzindo o TTFT conforme a fração reaproveitada, sem risco de correção.',
+          en: 'Works even when every user question is unique. Reuses prefilled attention key–value blocks for the static leading prompt, discounting cached input tokens by 50% to more than 95% and trimming TTFT proportionally to the cached share with zero correctness risk.',
+          'pt-br': 'Funciona mesmo quando toda pergunta do usuário é inédita. Reutiliza blocos key–value pré-processados do prefixo estático, dando entre 50% e mais de 95% de desconto nos tokens de entrada em cache e reduzindo o TTFT conforme a fração reaproveitada, sem risco de correção.',
         },
         body: {
           kind: 'flow',
