@@ -16,7 +16,7 @@ Correct accents and diacritics are required.
 ## Writing and rewriting lessons
 
 Read [`docs/WRITING.md`](docs/WRITING.md) first. Lessons are written for a
-junior developer: define each new term where it first appears, show a small
+first-year university student in any field: define each new term where it first appears, show a small
 worked case before the general formula, and never change what a lesson
 claims while making it clearer. In Portuguese, a lesson is an *aula* and a
 track a *trilha*; `pnpm content:parity` fails "lição" and "track" in prose.
