@@ -32,8 +32,8 @@ answer is no, one of these tools usually fixes it. They are tools, not a
 template: use the ones the passage needs, and a lesson that already passes
 keeps its prose.
 
-- **Say why first.** Open with the question the lesson answers and why a
-  developer would care, in plain words, before any notation.
+- **Say why first.** Open with the question the lesson answers and why the
+  reader would care, in plain words, before any notation.
 - **Define a new term where it first appears.** "Softmax, a function that
   turns a list of scores into positive weights that add up to 1, ..." A term
   an earlier lesson defined gets a few words of reminder and a link to that
