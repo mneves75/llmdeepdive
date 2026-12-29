@@ -120,6 +120,7 @@ export async function getLessonStaticPaths(locale: Locale) {
   }))
 }
 
+export const SHORT_READ_MINUTES = 5
 const WORDS_PER_MINUTE = 200
 const readingMinutesCache = new WeakMap<LessonEntry, number>()
 

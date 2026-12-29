@@ -70,8 +70,10 @@ The interface supports light, dark, and operating-system themes.
   shortest option (a build gate), and lesson completion that remains a
   participation check, not a certification of external project work.
 - a course player on every lesson: the track's syllabus with reading times and
-  completion, the lesson's step list, and "continue where you left off" on the
-  home and track pages, all applied from the device after render.
+  completion, the lesson's step list, and a link to resume on the home page,
+  tracks index, track pages and roadmap, all applied from the device after render.
+- a tracks index with direct lab links and filters for lessons with labs or
+  at most five minutes of reading. Filtering works without JavaScript.
 - Static, byte-identical HTML for every visitor, served from Cloudflare Workers
   Static Assets; HTML must never become personalised.
 - Progress is stored on the device and nowhere else. There is no account, no
