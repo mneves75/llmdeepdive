@@ -14,7 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Clarified cache pricing, model availability and retention examples in the engineering lessons in both languages.
-- Updated `parse5` and pinned the build-time SVG optimizer's `domutils` dependency to 4.1.2.
+- Updated `parse5` and the build-time SVG optimizer's selector dependencies, including `domutils` 4.1.2 and `css-what` 8.1.0.
 - Staging now explicitly declares empty routes and cron schedules.
 
 ## [0.27.0] — 2026-12-19
