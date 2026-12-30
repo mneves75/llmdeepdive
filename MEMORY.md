@@ -2,6 +2,8 @@
 
 ## Current Direction
 
+- **2026-12-30, 0.28.0: choosing and resuming a lesson.** The three home-page maps link to the first track and its first lesson. The tracks index uses native radio buttons and CSS for short readings and labs. The five-minute threshold yields 21 English readings and 12 in Portuguese in this corpus. Each language has 12 direct lab links. The home page, tracks index and roadmap share the browser-local resume link.
+
 - **2026-12-19, 0.27.0: single-pass Decisions APIs (Gemini Decision 2) in Lessons `26.3`, `28.3`, `28.4` and `29.3`.**
   - Added bilingual sections and the zero-JS figure `26-3-constrained-vs-decisions` (**273 total figures across 238/239 lessons**, 2,616 rendered frames in `pnpm graphics:check`). `26.3` owns the Decisions API facts (limits, price, latency, question types); the other three lessons link to it. Facts come from Google's Decisions API docs and the 2026-12-15 announcement; latency is Google's own figure, not a measurement made here.
   - Upgraded `astro@7.5.2` and `wrangler@4.176.0`; `compatibility_date` is `2026-12-19`.

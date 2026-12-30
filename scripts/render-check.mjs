@@ -672,6 +672,28 @@ async function figureMotionFailures(browser, name, base) {
   return failures
 }
 
+async function checkLessonFilters(page) {
+  const rows = page.locator('.listing__lessons li:visible')
+  const all = await rows.evaluateAll((items) => items.map((item) => ({
+    id: item.dataset.k,
+    minutes: Number.parseInt(item.querySelector('.listing__minutes').lastChild.textContent, 10),
+    lab: !!item.querySelector('a[href$="#lab-heading"]'),
+  })))
+  for (const [filter, expected] of [
+    ['short', all.filter((lesson) => lesson.minutes <= 5)],
+    ['labs', all.filter((lesson) => lesson.lab)],
+    ['all', all],
+  ]) {
+    const control = page.locator(`#lesson-filter label:has(input[value="${filter}"])`)
+    await control.click()
+    const count = Number(await control.locator('[data-numeric]').textContent())
+    const visible = await rows.evaluateAll((items) => items.map((item) => item.dataset.k))
+    if (!count || count !== expected.length || visible.join() !== expected.map((item) => item.id).join()) {
+      throw new Error(`${filter}: expected ${expected.length} lessons in order, showed ${visible.length}, labeled ${count}`)
+    }
+  }
+}
+
 async function learningStudioFailures(browser, name, base) {
   const failures = []
   const delayed = await browser.newPage()
@@ -800,11 +822,14 @@ async function learningStudioFailures(browser, name, base) {
         }
       }
       await page.goto(`${base}${prefix}/tracks/`)
+      const lastLesson = await page.locator('[data-continue-link]').getAttribute('href')
+      if (!lastLesson?.startsWith(`${prefix}/lessons/`)) throw new Error('missing last lesson on the tracks index')
       await page.locator('.tracks__jump a[href="#part-engineering"]').click()
       if (!page.url().endsWith('#part-engineering')) throw new Error('track index did not jump to engineering')
       await page.locator('.tracks__sky summary').click()
       if (await page.locator('.tracks__sky').getAttribute('open') === null) throw new Error('course map did not open')
       await page.goto(`${base}${prefix}/roadmap/`)
+      if (await page.locator('[data-continue-link]').getAttribute('href') !== lastLesson) throw new Error('roadmap resumed a different lesson')
       await page.locator('[data-roadmap-start]').first().click()
       await page.locator('[data-lesson-progress]').waitFor()
       await page.goto(`${base}${prefix}/explore/`)
@@ -854,6 +879,11 @@ async function learningStudioFailures(browser, name, base) {
       if (width > 320) throw new Error(`token journey overflows at the ${stage} stage`)
     }
     for (const prefix of ['', '/pt-br']) {
+      await fallback.goto(base + prefix + '/tracks/')
+      await checkLessonFilters(fallback)
+      await fallback.locator('.listing__lab').first().click()
+      await fallback.locator('[data-lab-id] #lab-heading').waitFor()
+      if (!fallback.url().endsWith('#lab-heading')) throw new Error('lab shortcut missed the lab section')
       await fallback.goto(base + prefix + '/explore/')
       const links = fallback.locator('#transformer-components a[href]')
       if (await links.count() !== 12) throw new Error('static component index is incomplete')

@@ -29,11 +29,10 @@ colors:
 typography:
   display:
     fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
-    fontSize: "clamp(2.5rem, 5.8vw, 6rem)"
+    fontSize: "clamp(3rem, 5.25vw, 5.25rem)"
     fontWeight: 860
     lineHeight: 0.99
-    letterSpacing: "-0.055em"
-    fontVariation: "'wdth' 89"
+    letterSpacing: "-0.04em"
   numeral:
     fontFamily: "Avenir Next, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "clamp(4rem, 3rem + 5vw, 7.5rem)"
@@ -173,8 +172,12 @@ The home page pairs a small worked example with the first action a learner
 can take. A temperature control changes the distribution over three
 illustrative next-token candidates. The same sampling function serves the
 example and the lesson lab. The default distribution and explanation work
-without JavaScript. Entry cards take learners directly to the first track of
-each part. A returning learner can reopen their last lesson.
+without JavaScript. Each study path shows its band of the course map, its
+size, and the reading time of its opening lesson. Learners can open the
+first track or go straight to that lesson. The tracks index filters the
+syllabus by reading time or lab availability with native radio controls.
+The home page, tracks index and roadmap share a space for the last lesson
+read in the current language.
 
 The worked example follows the [IES learning practice guide](https://ies.ed.gov/ncee/WWC/PracticeGuide/1).
 Bilingual navigation and a usable HTML baseline follow the inclusion
@@ -334,9 +337,8 @@ fallback face.
 
 ### Hierarchy
 
-- **Display** (860, `clamp(2.75rem, min(4.8vw, 8.6vh), 5rem)`, 0.94, width
-  92%): the home thesis, at most 13ch wide. The tracks index uses the same
-  voice up to `5.5rem`.
+- **Display** uses weight 860 and `clamp(3rem, 5.25vw, 5.25rem)` on the
+  desktop home page, at most 15ch wide. The tracks index scales to `5rem`.
 - **Numeral** (860, `clamp(4rem, 3rem + 5vw, 7.5rem)`, 0.8, width 125%): a
   track's number in its pigment; the lesson position uses
   `clamp(2.5rem, 2rem + 2vw, 3.75rem)`; the 404 code `clamp(4rem, 12vw, 7rem)`
@@ -375,7 +377,7 @@ Sections are separated by a hairline rule and `6rem` of padding (`4rem` below
 tools on an opaque surface. Anchor offsets follow its height.
 
 - **Home:** the introduction and the temperature experiment share a grid that
-  stacks below `53rem`. The three study entry cards follow. The home and
+  stacks below `55rem`. The three study paths follow. The home and
   tracks index tuck the atlas inside native disclosures. The catalog and the
   tracks index group tracks under a heading
   per course part. The five-step loop runs across in five columns, three
