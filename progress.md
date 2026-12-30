@@ -1,4 +1,4 @@
-# 0.27.0 progress
+# 0.28.0 progress
 
 Audit reports:
 - `docs/audits/graphics.md`
@@ -14,6 +14,8 @@ Audit reports:
 Test status: `tests.json`.
 
 ## Done
+
+- **Phase 14 (0.28.0, course navigation).** Added entry lessons and localized reading times to the three study paths, filters for short readings and labs, and a shared resume link. Checked the feature in English and Portuguese, including no-JavaScript filtering and invalid browser history. The browser check compares the ordered lesson IDs to detect substitutions that leave counts unchanged.
 
 - **Phase 13 (`0.27.0` Single-Pass Decisions APIs & Gemini Decision 2):** Checked Google's Decisions API docs and the Gemini Decision 2 announcement, added bilingual coverage to Lessons `26.3`, `28.3`, `28.4` and `29.3`, added the two-frame zero-JS figure `26-3-constrained-vs-decisions` (`273` total figures across `238/239` lessons), updated the Track 26 triage ledger and figure counts, upgraded `astro@7.5.2` and `wrangler@4.176.0`, and bumped `wrangler.jsonc` `compatibility_date` to `2026-12-19`.
 

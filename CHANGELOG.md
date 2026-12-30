@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.28.0] — 2026-12-30
+
+### Added
+
+- Compare the three study paths on the home page. Each map shows the number of tracks and lessons, with a direct link to the first lesson and its estimated reading time.
+- Filter [Learning tracks](https://llmdeepdive.com/tracks/) by readings of up to five minutes or by interactive labs. Both filters work without JavaScript, and the lab links jump straight to the exercise.
+- Resume the last lesson in the current language from the tracks index and roadmap. The browser keeps English and Brazilian Portuguese progress separate.
+
+### Changed
+
+- Clarified cache pricing, model availability and retention examples in the engineering lessons in both languages.
+- Updated the resolved `parse5` dependency. Staging now explicitly declares empty routes and cron schedules.
+
 ## [0.27.0] — 2026-12-19
 
 Single-pass Decisions APIs (Gemini Decision 2) across structured outputs, reranking, retrieval routing and LLM judges, in English and Portuguese.

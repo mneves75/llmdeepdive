@@ -40,6 +40,26 @@ you which questions to look at again. Finished lessons are marked on the track
 pages — read from your browser, so the pages themselves stay identical for
 everyone and nothing is sent anywhere.
 
+## Choose a starting point
+
+The [home page](https://llmdeepdive.com/#study-paths) compares three paths.
+Choose a map to explore its first track, or open the lesson below it to start reading.
+
+| Goal | Tracks | Lessons | First lesson |
+| --- | ---: | ---: | --- |
+| Understand models | 14 | 131 | 0.1 · What is a language model, really? |
+| Build agents | 12 | 60 | 14.1 · When a Workflow Needs an Agent |
+| Run AI systems | 9 | 48 | 26.1 · Stateless LLM APIs & Conversation State |
+
+On [Learning tracks](https://llmdeepdive.com/tracks/), choose **5 min or less**
+for a short reading or **Interactive labs** to jump directly to an exercise.
+Both filters work without JavaScript. Reading times exclude exercises and vary
+by language. Choose **All lessons** to see the full syllabus again.
+
+With local storage enabled, the home page, tracks index and
+[roadmap](https://llmdeepdive.com/roadmap/) offer a link back to the last
+lesson you opened in that language on this device.
+
 ## Figures
 
 Diagrams are data, not pictures. A lesson writes `<Figure id="…" />` and one
@@ -250,8 +270,12 @@ There is no staging D1 UUID to replace and no database migration step. Confirm t
 dry-run still reports assets with no bindings. Run the `mneves-security` deploy gate on the
 exact release commit before any deployment; the existing live checks remain required.
 
-Staging deploys with `pnpm deploy:staging`. A successful command is not enough:
-confirm the new version with Wrangler, then prove what the edge serves:
+Staging deploys with `pnpm deploy:staging`. Its default configuration has no
+routes, schedules or public previews. For a release, use a temporary endpoint
+on the staging Worker, set `BENCH_STAGING_URL` and confirm the active version
+with Wrangler. Check what the edge serves with the commands below. After
+production verification, disable the temporary endpoint and confirm that
+preview URLs and schedules remain off.
 
 ```bash
 pnpm verify:live --target staging      # needs BENCH_STAGING_URL, or --base <url>

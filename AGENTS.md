@@ -71,6 +71,9 @@ For `examples/agent-engineering/` (`uv` project): see [docs/agents/reference.md]
 
 ## Content, bilingual & figure rules
 
+- Study paths derive their counts and entry lessons from the localized corpus. Keep the five-minute filter tied to `SHORT_READ_MINUTES` and `readingMinutes` in `src/lib/content.ts`. Filtering must preserve the complete lesson list for progress counts and work without JavaScript.
+- Use `ContinueLesson.astro` on the home page, tracks index and roadmap. Show guidance until the browser validates a last lesson for the current locale. Lab shortcuts target `#lab-heading` on the localized lesson.
+
 - Lessons live at `src/content/lessons/{en,pt-br}/<track>/<id>.mdx`; voice and authoring rules live in `docs/WRITING.md`. Structure: **concept → analogy → optional lab → teach-back (≥80 chars & ≥15 words) → quiz**.
 - **pt-BR translation & shared English terms:** write real Portuguese, not machine translation. Keep industry-standard English terms in English inside Portuguese prose (`scripts/content-figures.mjs` `SHARED_TERMS`: `embedding`, `attention`, `fine-tuning`, `softmax`, `token`, `query`, `key`, `value`, `prefill`, `decode`, `cache`, `transformer`, `batch`, `prompt`). Course structure terms translate: *track* → *trilha*, *lesson* → *aula* (`content:parity` fails on `"track"` or `"lição"` outside code spans).
 - **Numbers & prices:** localise numbers in prose (`262.144`, `1,5 MiB` in pt-BR), never inside `$…$`/`$$…$$` (except `\text{…}`). **Never write a bare `$` before a digit** — `remark-math` parses it as math; write `USD 0.45`.
@@ -82,7 +85,7 @@ For `examples/agent-engineering/` (`uv` project): see [docs/agents/reference.md]
 ## Cloudflare & release essentials
 
 - **Static assets only:** no `main` Worker script or bindings in `wrangler.jsonc`; every `env.*` must re-declare the full block (`assets` is not inherited); Smart Placement stays off.
-- Run `wrangler` and `vite` under Node, never Bun.
+- Run `wrangler` and `vite` under Node, never Bun. Keep staging isolated with empty routes and crons. After live verification, confirm that its `workers.dev` endpoint and preview URLs are disabled.
 - `wrangler deploy` exits 0 with empty stdout in non-TTY: verify via `wrangler versions list` + `pnpm verify:live --target staging|production`.
 - Keep `src/pages/404.astro` + `src/pages/pt-br/404.astro` and `finalize-dist.mjs` literal `<locale>/404.html` handling; never set `Cache-Control: no-transform` on HTML; keep Cloudflare RUM disabled (`auto_install: false`).
 - Full Cloudflare, Speculation Rules, Speed Brain, SEO/JSON-LD/OG cards, and External Systems details (Kimi K3 in C, TensorFold, oMLX, ANEMLL Forge TP2, MoE handbook, pinned versions) live in [docs/agents/reference.md](docs/agents/reference.md).
