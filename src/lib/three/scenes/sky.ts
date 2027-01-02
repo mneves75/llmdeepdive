@@ -108,11 +108,14 @@ export function swayAt(seconds: number): Sway {
   return { yaw: SWAY_YAW * Math.sin(phase), pitch: SWAY_PITCH * Math.sin(2 * phase + 0.6) }
 }
 
+const _yawQ = new THREE.Quaternion()
+const _pitchQ = new THREE.Quaternion()
+
 /** Sway plus parallax (each axis within ±PARALLAX_LIMIT), weighted by the lift. */
 export function skyRotation(sway: Sway, parallax: { x: number; y: number }, weight: number, out = new THREE.Quaternion()): THREE.Quaternion {
-  const yaw = new THREE.Quaternion().setFromAxisAngle(POLE, (sway.yaw + parallax.x) * weight)
-  const pitch = new THREE.Quaternion().setFromAxisAngle(X_AXIS, (sway.pitch + parallax.y) * weight)
-  return out.copy(pitch).multiply(yaw)
+  _yawQ.setFromAxisAngle(POLE, (sway.yaw + parallax.x) * weight)
+  _pitchQ.setFromAxisAngle(X_AXIS, (sway.pitch + parallax.y) * weight)
+  return out.copy(_pitchQ).multiply(_yawQ)
 }
 
 // ---- Reading the chart from the page --------------------------------------
@@ -217,12 +220,17 @@ const TOKENS = ['--plate', '--grid', '--rule-strong', '--reticle', ...TIERS.map(
 
 /** Long chart segments are subdivided so they bend into great circles. */
 const STEP = 10
+const COMET_STEPS = 6
 
 interface LineSet {
   object: LineSegments2
   material: LineMaterial
   /** Chart coordinates of every segment endpoint, as x,y pairs. */
   source: Float32Array
+  /** Pre-allocated 3D endpoint buffer shared with `instanceStart`/`instanceEnd`. */
+  positions: Float32Array
+  positionBuffer: THREE.InstancedInterleavedBuffer | null
+  distanceBuffer: THREE.InstancedInterleavedBuffer | null
   dashed: boolean
 }
 
@@ -290,7 +298,7 @@ export function mountSky(options: SkyOptions): SkyController {
   let width = 0, height = 0, progress = 0, lifting = false, began = false, onScreen = true
   let clock = performance.now() / 1000, cometProgress = readCometProgress()
   const parallax = { x: 0, y: 0 }, parallaxTarget = { x: 0, y: 0 }
-  let highlighted: string | null = null, frameHandle = 0, lastTime = 0, lastDraw = 0, firstFrameSent = false, disposed = false
+  let highlighted: string | null = null, frameHandle = 0, lastTime = 0, firstFrameSent = false, disposed = false
   const motionAllowed = (): boolean => !reducedQuery.matches && (toggle?.checked ?? true)
 
   // ---- palette ----
@@ -318,13 +326,27 @@ export function mountSky(options: SkyOptions): SkyController {
     return new Float32Array(out)
   }
 
-  function lineSet(lines: readonly Polyline[], linewidth: number, dashed: boolean, order: number): LineSet {
+  function lineSet(lines: readonly Polyline[], linewidth: number, dashed: boolean, order: number, fixedSegments?: number): LineSet {
     const material = new LineMaterial({ linewidth, transparent: true, depthTest: false, dashed, worldUnits: false })
-    const object = new LineSegments2(new LineSegmentsGeometry(), material)
+    const geometry = new LineSegmentsGeometry()
+    const object = new LineSegments2(geometry, material)
     object.renderOrder = order
     object.frustumCulled = false
     sky.add(object)
-    const set = { object, material, source: segments(lines), dashed }
+    const source = segments(lines)
+    const segmentCount = fixedSegments ?? (source.length / 4)
+    const positions = new Float32Array(segmentCount * 6)
+    let positionBuffer: THREE.InstancedInterleavedBuffer | null = null
+    let distanceBuffer: THREE.InstancedInterleavedBuffer | null = null
+    if (segmentCount > 0) {
+      geometry.setPositions(positions)
+      positionBuffer = (geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer
+      if (dashed) {
+        object.computeLineDistances()
+        distanceBuffer = (geometry.getAttribute('instanceDistanceStart') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer
+      }
+    }
+    const set: LineSet = { object, material, source, positions, positionBuffer, distanceBuffer, dashed }
     lineSets.push(set)
     return set
   }
@@ -335,7 +357,7 @@ export function mountSky(options: SkyOptions): SkyController {
   for (const constellation of chart.constellations) {
     constellationLines.set(constellation.id, lineSet(constellation.lines, 1.4, false, 3))
   }
-  const comet = lineSet([], 2.6, false, 5)
+  const comet = lineSet([], 2.6, false, 5, COMET_STEPS)
 
   // ---- stars ----
   const starGeometry = new THREE.BufferGeometry()
@@ -414,63 +436,96 @@ export function mountSky(options: SkyOptions): SkyController {
 
   function layoutGeometry(): void {
     for (const set of lineSets) {
-      if (set === comet) continue
-      const positions = new Float32Array((set.source.length / 2) * 3)
-      for (let index = 0; index < set.source.length; index += 2) {
-        const x = set.source[index] ?? 0
-        liftedPoint(frame, x, set.source[index + 1] ?? 0, liftAt(x), point)
-        positions.set([point.x, point.y, point.z], (index / 2) * 3)
+      if (set === comet || !set.positionBuffer) continue
+      const { source, positions } = set
+      for (let index = 0, out = 0; index < source.length; index += 2, out += 3) {
+        const x = source[index] ?? 0
+        liftedPoint(frame, x, source[index + 1] ?? 0, liftAt(x), point)
+        positions[out] = point.x
+        positions[out + 1] = point.y
+        positions[out + 2] = point.z
       }
-      set.object.geometry.setPositions(positions)
-      if (set.dashed) set.object.computeLineDistances()
+      set.positionBuffer.needsUpdate = true
+      if (set.dashed && set.distanceBuffer) {
+        const dists = set.distanceBuffer.array as Float32Array
+        const segCount = positions.length / 6
+        for (let i = 0, j = 0, k = 0; i < segCount; i += 1, j += 2, k += 6) {
+          const dx = positions[k + 3]! - positions[k]!
+          const dy = positions[k + 4]! - positions[k + 1]!
+          const dz = positions[k + 5]! - positions[k + 2]!
+          const d0 = j === 0 ? 0 : dists[j - 1]!
+          dists[j] = d0
+          dists[j + 1] = d0 + Math.hypot(dx, dy, dz)
+        }
+        set.distanceBuffer.needsUpdate = true
+      }
     }
-    for (const [index, star] of chart.stars.entries()) {
+    for (let index = 0; index < chart.stars.length; index += 1) {
+      const star = chart.stars[index]!
       liftedPoint(frame, star.x, star.y, liftAt(star.x), point)
-      starPositions.set([point.x, point.y, point.z], index * 3)
+      const out = index * 3
+      starPositions[out] = point.x
+      starPositions[out + 1] = point.y
+      starPositions[out + 2] = point.z
     }
     starGeometry.getAttribute('position').needsUpdate = true
   }
 
   /** The comet: a short lit stretch of the course route, once per sky period. */
-  const routeLengths: number[] = [0]
+  const routeLengths = new Float64Array(chart.route.length)
   for (let index = 1; index < chart.route.length; index += 1) {
     const [x0, y0] = chart.route[index - 1] as [number, number]
     const [x1, y1] = chart.route[index] as [number, number]
-    routeLengths.push((routeLengths[index - 1] ?? 0) + Math.hypot(x1 - x0, y1 - y0))
+    routeLengths[index] = routeLengths[index - 1]! + Math.hypot(x1 - x0, y1 - y0)
   }
   const routeTotal = routeLengths[routeLengths.length - 1] ?? 0
-  function routeAt(distance: number): [number, number] {
-    const target = Math.min(Math.max(distance, 0), routeTotal)
-    for (let index = 1; index < chart.route.length; index += 1) {
-      const end = routeLengths[index] ?? 0
-      if (target <= end) {
-        const begin = routeLengths[index - 1] ?? 0
-        const t = (target - begin) / (end - begin || 1)
-        const [x0, y0] = chart.route[index - 1] as [number, number]
-        const [x1, y1] = chart.route[index] as [number, number]
-        return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]
-      }
+  const routeCoord: [number, number] = [0, 0]
+  function routeAt(distance: number, out: [number, number]): void {
+    const last = chart.route.length - 1
+    if (last <= 0) {
+      const only = chart.route[0]
+      out[0] = only?.[0] ?? 0
+      out[1] = only?.[1] ?? 0
+      return
     }
-    return chart.route[chart.route.length - 1] ?? [0, 0]
+    const target = Math.min(Math.max(distance, 0), routeTotal)
+    let lo = 1
+    let hi = last
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (routeLengths[mid]! < target) lo = mid + 1
+      else hi = mid
+    }
+    const begin = routeLengths[lo - 1]!
+    const end = routeLengths[lo]!
+    const t = (target - begin) / (end - begin || 1)
+    const [x0, y0] = chart.route[lo - 1] as [number, number]
+    const [x1, y1] = chart.route[lo] as [number, number]
+    out[0] = x0 + (x1 - x0) * t
+    out[1] = y0 + (y1 - y0) * t
   }
   function layoutComet(): void {
-    const show = motionAllowed() && routeTotal > 0
+    const show = motionAllowed() && routeTotal > 0 && comet.positionBuffer !== null
     comet.object.visible = show
-    if (!show) return
+    if (!show || !comet.positionBuffer) return
     // The poster's comet is 0.6% of the route long.
     const head = cometProgress * routeTotal
     const tail = Math.max(0, head - routeTotal * 0.006)
-    const steps = 6
-    const positions = new Float32Array(steps * 6)
-    for (let step = 0; step < steps; step += 1) {
-      const [xa, ya] = routeAt(tail + ((head - tail) * step) / steps)
-      const [xb, yb] = routeAt(tail + ((head - tail) * (step + 1)) / steps)
-      liftedPoint(frame, xa, ya, liftAt(xa), point)
-      positions.set([point.x, point.y, point.z], step * 6)
-      liftedPoint(frame, xb, yb, liftAt(xb), point)
-      positions.set([point.x, point.y, point.z], step * 6 + 3)
+    const positions = comet.positions
+    for (let step = 0; step < COMET_STEPS; step += 1) {
+      const off = step * 6
+      routeAt(tail + ((head - tail) * step) / COMET_STEPS, routeCoord)
+      liftedPoint(frame, routeCoord[0], routeCoord[1], liftAt(routeCoord[0]), point)
+      positions[off] = point.x
+      positions[off + 1] = point.y
+      positions[off + 2] = point.z
+      routeAt(tail + ((head - tail) * (step + 1)) / COMET_STEPS, routeCoord)
+      liftedPoint(frame, routeCoord[0], routeCoord[1], liftAt(routeCoord[0]), point)
+      positions[off + 3] = point.x
+      positions[off + 4] = point.y
+      positions[off + 5] = point.z
     }
-    comet.object.geometry.setPositions(positions)
+    comet.positionBuffer.needsUpdate = true
   }
 
   /** Where the CSS comet is, so the 3D one continues it rather than restarting. */
@@ -485,7 +540,6 @@ export function mountSky(options: SkyOptions): SkyController {
     const read = (name: string): number => Number.parseFloat(label.style.getPropertyValue(name)) / 100
     return {
       label,
-      original: { x: label.style.getPropertyValue('--x'), y: label.style.getPropertyValue('--y') },
       x: read('--x') * frame.width,
       y: read('--y') * frame.height,
       // The figure edge the name hangs from (chart units). The name is placed
@@ -494,6 +548,8 @@ export function mountSky(options: SkyOptions): SkyController {
       attachY: Number.parseFloat(label.dataset.attachY ?? '') || read('--y') * frame.height,
       halfWidth: 0,
       halfHeight: 0,
+      lastTransform: '',
+      occluded: false,
     }
   })
   function measureLabels(): void {
@@ -503,6 +559,7 @@ export function mountSky(options: SkyOptions): SkyController {
     }
   }
   const toCamera = new THREE.Vector3()
+  const normal = new THREE.Vector3()
   function placeLabels(): void {
     if (!(width > 0 && height > 0)) return
     const pixelsPerUnit = Math.min(width / frame.width, height / frame.height)
@@ -510,13 +567,20 @@ export function mountSky(options: SkyOptions): SkyController {
       if (!Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) continue
       liftedPoint(frame, anchor.x, anchor.attachY, liftAt(anchor.x), point).applyQuaternion(rotation)
       toCamera.copy(camera.position).sub(point).normalize()
-      const facing = point.clone().normalize().dot(toCamera)
+      const facing = normal.copy(point).normalize().dot(toCamera)
       point.project(camera)
       const x = Math.min(Math.max(((point.x + 1) / 2) * width, anchor.halfWidth), width - anchor.halfWidth)
       const y = Math.min(Math.max(((1 - point.y) / 2) * height + (anchor.y - anchor.attachY) * pixelsPerUnit, anchor.halfHeight), height - anchor.halfHeight)
-      anchor.label.style.setProperty('--x', `${((x / width) * 100).toFixed(3)}%`)
-      anchor.label.style.setProperty('--y', `${((y / height) * 100).toFixed(3)}%`)
-      anchor.label.toggleAttribute('data-occluded', facing < 0.15)
+      const tf = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
+      if (anchor.lastTransform !== tf) {
+        anchor.label.style.transform = tf
+        anchor.lastTransform = tf
+      }
+      const nextOccluded = facing < 0.15
+      if (anchor.occluded !== nextOccluded) {
+        anchor.label.toggleAttribute('data-occluded', nextOccluded)
+        anchor.occluded = nextOccluded
+      }
     }
   }
 
@@ -530,7 +594,6 @@ export function mountSky(options: SkyOptions): SkyController {
     layoutComet()
     placeLabels()
     renderer.render(scene, camera)
-    lastDraw = performance.now()
     if (!firstFrameSent) {
       firstFrameSent = true
       options.onFirstFrame()
@@ -565,13 +628,11 @@ export function mountSky(options: SkyOptions): SkyController {
   function tick(now: number): void {
     frameHandle = 0
     if (!wantsFrames()) return
-    const dt = Math.min((now - lastTime) / 1000, 0.1)
+    const dt = Math.min(Math.max((now - lastTime) / 1000, 0), 0.1)
     lastTime = now
-    let urgent = false
     if (lifting) {
       progress = Math.min(1, progress + dt / LIFT_SECONDS)
       layoutGeometry()
-      urgent = true
       if (progress >= 1) lifting = false
     }
     if (motionAllowed() && began) {
@@ -579,19 +640,15 @@ export function mountSky(options: SkyOptions): SkyController {
       cometProgress = (cometProgress + dt / SKY_PERIOD_S) % 1
     }
     const follow = 1 - Math.exp(-dt * 5)
-    const before = parallax.x + parallax.y
     parallax.x += (parallaxTarget.x - parallax.x) * follow
     parallax.y += (parallaxTarget.y - parallax.y) * follow
-    if (Math.abs(parallax.x + parallax.y - before) > 1e-5) urgent = true
-    // The sway and comet move a fraction of a pixel per frame: 30 fps is
-    // indistinguishable and halves the cost of an idle home page.
-    if (urgent || now - lastDraw > 1000 / 30) draw()
-    schedule()
+    draw()
+    schedule(false)
   }
 
-  function schedule(): void {
+  function schedule(waking = true): void {
     if (frameHandle || !wantsFrames()) return
-    lastTime = performance.now()
+    if (waking) lastTime = performance.now()
     frameHandle = requestAnimationFrame(tick)
   }
 
@@ -607,53 +664,75 @@ export function mountSky(options: SkyOptions): SkyController {
 
   // ---- events ----
   const cleanups: Array<() => void> = []
-  const on = (target: EventTarget, type: string, handler: EventListener, options?: AddEventListenerOptions): void => {
-    target.addEventListener(type, handler, options)
-    cleanups.push(() => target.removeEventListener(type, handler, options))
+  const teardown = (): void => {
+    if (disposed) return
+    disposed = true
+    if (frameHandle) {
+      cancelAnimationFrame(frameHandle)
+      frameHandle = 0
+    }
+    for (const cleanup of cleanups.splice(0)) cleanup()
+    for (const anchor of anchors) {
+      anchor.label.style.transform = ''
+      anchor.label.removeAttribute('data-occluded')
+    }
+    disposeSubtree(scene)
+    renderer.dispose()
+    renderer.forceContextLoss()
   }
 
-  // Parallax follows a mouse only. Passive listeners, no preventDefault:
-  // the page must scroll over the sky on every device.
-  on(figure, 'pointermove', ((event: PointerEvent) => {
-    if (event.pointerType !== 'mouse' || !motionAllowed() || !began) return
-    const box = figure.getBoundingClientRect()
-    parallaxTarget.x = (((event.clientX - box.left) / box.width) * 2 - 1) * PARALLAX_LIMIT
-    parallaxTarget.y = (((event.clientY - box.top) / box.height) * 2 - 1) * PARALLAX_LIMIT
-    schedule()
-  }) as EventListener, { passive: true })
-  on(figure, 'pointerleave', () => { parallaxTarget.x = 0; parallaxTarget.y = 0; schedule() }, { passive: true })
+  try {
+    const on = (target: EventTarget, type: string, handler: EventListener, options?: AddEventListenerOptions): void => {
+      target.addEventListener(type, handler, options)
+      cleanups.push(() => target.removeEventListener(type, handler, options))
+    }
 
-  for (const anchor of anchors) {
-    const id = anchor.label.dataset.constellationLabel ?? null
-    const highlight = (nextId: string | null) => { highlighted = nextId; applyHighlight(); refresh() }
-    for (const type of ['pointerenter', 'focusin']) on(anchor.label, type, () => highlight(id))
-    for (const type of ['pointerleave', 'focusout']) on(anchor.label, type, () => highlight(null))
-  }
-  if (toggle) on(toggle, 'change', () => refresh())
-  on(reducedQuery, 'change', () => {
-    if (reducedQuery.matches && lifting) { lifting = false; progress = 1; layoutGeometry() }
-    refresh()
-  })
-  const recolor = (): void => { tokens = readTokens(figure, TOKENS); applyColors(); refresh() }
-  on(darkQuery, 'change', recolor)
-  const track = <T extends { disconnect(): void }>(obs: T, setup: (o: T) => void): void => {
-    setup(obs)
-    cleanups.push(() => obs.disconnect())
-  }
-  track(new MutationObserver(recolor), (o) => o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }))
-  track(new MutationObserver(() => { applyCompletion(); refresh() }), (o) => o.observe(svg, { subtree: true, attributes: true, attributeFilter: ['data-complete'] }))
-  on(document, 'visibilitychange', () => schedule())
-  track(new IntersectionObserver(([entry]) => { onScreen = entry?.isIntersecting ?? false; schedule() }), (o) => o.observe(figure))
-  track(new ResizeObserver(() => resize()), (o) => o.observe(figure))
-  on(canvas, 'webglcontextlost', ((event: Event) => { event.preventDefault(); options.onLost() }) as EventListener)
+    // Parallax follows a mouse only. Passive listeners, no preventDefault:
+    // the page must scroll over the sky on every device.
+    on(figure, 'pointermove', ((event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || !motionAllowed() || !began) return
+      const box = figure.getBoundingClientRect()
+      parallaxTarget.x = (((event.clientX - box.left) / box.width) * 2 - 1) * PARALLAX_LIMIT
+      parallaxTarget.y = (((event.clientY - box.top) / box.height) * 2 - 1) * PARALLAX_LIMIT
+      schedule()
+    }) as EventListener, { passive: true })
+    on(figure, 'pointerleave', () => { parallaxTarget.x = 0; parallaxTarget.y = 0; schedule() }, { passive: true })
 
-  // ---- first frame ----
-  // Without motion there is no lift: the first frame is already the dome.
-  if (!motionAllowed()) progress = 1
-  applyColors()
-  applyCompletion()
-  layoutGeometry()
-  resize()
+    for (const anchor of anchors) {
+      const id = anchor.label.dataset.constellationLabel ?? null
+      const highlight = (nextId: string | null) => { highlighted = nextId; applyHighlight(); refresh() }
+      for (const type of ['pointerenter', 'focusin']) on(anchor.label, type, () => highlight(id))
+      for (const type of ['pointerleave', 'focusout']) on(anchor.label, type, () => highlight(null))
+    }
+    if (toggle) on(toggle, 'change', () => refresh())
+    on(reducedQuery, 'change', () => {
+      if (reducedQuery.matches && lifting) { lifting = false; progress = 1; layoutGeometry() }
+      refresh()
+    })
+    const recolor = (): void => { tokens = readTokens(figure, TOKENS); applyColors(); refresh() }
+    on(darkQuery, 'change', recolor)
+    const track = <T extends { disconnect(): void }>(obs: T, setup: (o: T) => void): void => {
+      setup(obs)
+      cleanups.push(() => obs.disconnect())
+    }
+    track(new MutationObserver(recolor), (o) => o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }))
+    track(new MutationObserver(() => { applyCompletion(); refresh() }), (o) => o.observe(svg, { subtree: true, attributes: true, attributeFilter: ['data-complete'] }))
+    on(document, 'visibilitychange', () => schedule())
+    track(new IntersectionObserver(([entry]) => { onScreen = entry?.isIntersecting ?? false; schedule() }), (o) => o.observe(figure))
+    track(new ResizeObserver(() => resize()), (o) => o.observe(figure))
+    on(canvas, 'webglcontextlost', ((event: Event) => { event.preventDefault(); options.onLost() }) as EventListener)
+
+    // ---- first frame ----
+    // Without motion there is no lift: the first frame is already the dome.
+    if (!motionAllowed()) progress = 1
+    applyColors()
+    applyCompletion()
+    layoutGeometry()
+    resize()
+  } catch (error) {
+    teardown()
+    throw error
+  }
 
   return {
     begin(): void {
@@ -662,17 +741,6 @@ export function mountSky(options: SkyOptions): SkyController {
       if (progress < 1) lifting = true
       schedule()
     },
-    dispose(): void {
-      if (disposed) return
-      disposed = true
-      if (frameHandle) cancelAnimationFrame(frameHandle)
-      for (const cleanup of cleanups.splice(0)) cleanup()
-      for (const anchor of anchors) {
-        anchor.label.style.setProperty('--x', anchor.original.x)
-        anchor.label.style.setProperty('--y', anchor.original.y)
-        anchor.label.removeAttribute('data-occluded')
-      }
-      disposeSubtree(scene); renderer.dispose(); renderer.forceContextLoss()
-    },
+    dispose: teardown,
   }
 }

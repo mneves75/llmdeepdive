@@ -64,12 +64,21 @@ try {
   if (pages.length === 0) throw new Error(`No pages under ${DIST}/ — run the build first.`)
 
   const failures = []
+  const idsByFile = new Map()
+  const getIds = (file, html) => {
+    let ids = idsByFile.get(file)
+    if (!ids) {
+      ids = idsIn(html ?? readFileSync(file, 'utf8'))
+      idsByFile.set(file, ids)
+    }
+    return ids
+  }
   let checked = 0
 
   for (const page of pages) {
     const html = readFileSync(page, 'utf8')
     const from = `/${relative(DIST, page).split(sep).join('/')}`
-    const selfIds = idsIn(html)
+    const selfIds = getIds(page, html)
 
     const refs = new Set()
     for (const m of html.matchAll(/(?:href|src)="([^"]*)"/g)) refs.add(m[1])
@@ -103,7 +112,7 @@ try {
         continue
       }
       if (fragment) {
-        const targetIds = idsIn(readFileSync(target, 'utf8'))
+        const targetIds = getIds(target)
         if (!targetIds.has(decodeURIComponent(fragment))) {
           failures.push(`${from} → ${ref} (target exists, but has no id "${fragment}")`)
         }

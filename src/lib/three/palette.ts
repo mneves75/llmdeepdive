@@ -85,43 +85,48 @@ export function parseCssColor(value: string): number | null {
 }
 
 /**
- * A hidden probe inside `surface` for resolving tokens by painting them.
+ * Resolve a batch of CSS colour tokens inside `surface` in a single style flush.
  *
- * Transitions are switched off on it, with `!important`: under reduced motion
- * global.css sets `transition-duration: 0.01ms !important` on every element,
- * and `transition-property` defaults to `all`, so changing the probe's colour
- * starts a transition and `getComputedStyle` in the same task returns the
- * colour it is leaving. Every token after the first then reads as the first
- * one, which once drew the home sky white on a white plate. An inline
- * `!important` declaration outranks the stylesheet's.
+ * Transitions are switched off on each probe with `!important`: under reduced
+ * motion global.css sets `transition-duration: 0.01ms !important` on every
+ * element, and an inline `!important` declaration outranks the stylesheet's.
+ * Attaching one probe per token under a single hidden wrapper avoids interleaving
+ * style writes and `getComputedStyle` reads across tokens.
  */
-function withProbe<T>(surface: Element, read: (resolve: (token: string) => string) => T): T {
-  const probe = document.createElement('span')
-  probe.setAttribute('aria-hidden', 'true')
-  probe.style.setProperty('transition', 'none', 'important')
-  probe.style.setProperty('position', 'absolute')
-  probe.style.setProperty('visibility', 'hidden')
-  surface.append(probe)
+function resolveTokens(surface: Element, tokens: readonly string[]): string[] {
+  const wrapper = document.createElement('span')
+  wrapper.setAttribute('aria-hidden', 'true')
+  wrapper.style.setProperty('position', 'absolute')
+  wrapper.style.setProperty('visibility', 'hidden')
+  wrapper.style.setProperty('transition', 'none', 'important')
+  const probes: HTMLElement[] = []
+  for (const token of tokens) {
+    const probe = document.createElement('span')
+    probe.style.setProperty('transition', 'none', 'important')
+    probe.style.setProperty('color', `var(${token})`)
+    probes.push(probe)
+  }
+  wrapper.append(...probes)
+  surface.append(wrapper)
   try {
-    return read((token) => {
-      probe.style.setProperty('color', `var(${token})`)
-      return getComputedStyle(probe).color
-    })
+    return probes.map((probe) => getComputedStyle(probe).color)
   } finally {
-    probe.remove()
+    wrapper.remove()
   }
 }
 
+const PALETTE_KEYS = Object.keys(TOKENS) as PaletteToken[]
+const PALETTE_TOKEN_NAMES = PALETTE_KEYS.map((key) => TOKENS[key])
+
 /** Resolve every token as it paints inside `surface`. */
 export function readPalette(surface: Element, fallback: Readonly<ScenePalette> = FIELD_PALETTE): ScenePalette {
-  return withProbe(surface, (resolve) => {
-    const palette = { ...fallback }
-    for (const key of Object.keys(TOKENS) as PaletteToken[]) {
-      const resolved = parseCssColor(resolve(TOKENS[key]))
-      if (resolved !== null) palette[key] = resolved
-    }
-    return palette
-  })
+  const values = resolveTokens(surface, PALETTE_TOKEN_NAMES)
+  const palette = { ...fallback }
+  for (let i = 0; i < PALETTE_KEYS.length; i += 1) {
+    const resolved = parseCssColor(values[i] ?? '')
+    if (resolved !== null) palette[PALETTE_KEYS[i]!] = resolved
+  }
+  return palette
 }
 
 /** A token that carries its own alpha (hairlines: `--grid`, `--rule-strong`). */
@@ -143,15 +148,14 @@ function parseCssAlpha(value: string): number {
  * Tokens that do not resolve are left out of the result.
  */
 export function readTokens(surface: Element, tokens: readonly string[]): Map<string, TokenColor> {
-  return withProbe(surface, (resolve) => {
-    const out = new Map<string, TokenColor>()
-    for (const token of tokens) {
-      const value = resolve(token)
-      const color = parseCssColor(value)
-      if (color !== null) out.set(token, { color, alpha: parseCssAlpha(value) })
-    }
-    return out
-  })
+  const values = resolveTokens(surface, tokens)
+  const out = new Map<string, TokenColor>()
+  for (let i = 0; i < tokens.length; i += 1) {
+    const value = values[i] ?? ''
+    const color = parseCssColor(value)
+    if (color !== null) out.set(tokens[i]!, { color, alpha: parseCssAlpha(value) })
+  }
+  return out
 }
 
 /** The font a scene should draw numerals with: the display face, as resolved. */

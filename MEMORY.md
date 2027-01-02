@@ -2,6 +2,8 @@
 
 ## Current Direction
 
+- **2027-01-02, 0.28.1: root-cause & hot-path optimization audit.** Parallelized Astro static generation (`build.concurrency` + portable `scripts/build-astro.mjs` setting `UV_THREADPOOL_SIZE=16`) and tuned `og-render.ts` sharp PNG encoding (`effort: 1, dither: 0, compressionLevel: 6`), cutting warm `pnpm build` from `39.37s` to `19.85s` (static route generation `27.94s` → `5.35s`, 100% byte-deterministic across all 1,823 files). Made `Stage` strictly demand-driven (0 DOM mutations and 0 layouts while paused; `-83%` DOM mutations, `-91%` layouts, `-80%` script time while active), deduplicated 3D engraved dials (`7 → 4`) and shared geometries with single-pass `InstancedMesh` disposal, moved 3D sky labels to compositor `transform: translate3d(...)` and in-place `LineSegmentsGeometry` GPU buffer updates (`0` layouts/frame during lift and sway, removing the 30 fps throttle cap), folded `ContinueLesson` CSS into `global.css` (`-1` render-blocking request on `/`, `/tracks/`, `/roadmap/`), removed unused `@fontsource-variable/mona-sans`, and pinned `miniflare>ws` to `8.23.4`.
+
 - **2026-12-30, 0.28.0: choosing and resuming a lesson.** The three home-page maps link to the first track and its first lesson. The tracks index uses native radio buttons and CSS for short readings and labs. The five-minute threshold yields 21 English readings and 12 in Portuguese in this corpus. Each language has 12 direct lab links. The home page, tracks index and roadmap share the browser-local resume link.
 
 - **2026-12-19, 0.27.0: single-pass Decisions APIs (Gemini Decision 2) in Lessons `26.3`, `28.3`, `28.4` and `29.3`.**

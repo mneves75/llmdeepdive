@@ -64,7 +64,12 @@ export function mountExplorerStage(host: ExplorerStageHost): ExplorerStageHandle
   const wrap = q('.stage__canvas-wrap')
   const key = q('[data-layer-key]')
   const keyItems = [...(key?.querySelectorAll<HTMLElement>('[data-layer-anchor]') ?? [])]
-  const leader = (id: string): SVGPathElement | null => root.querySelector<SVGPathElement>(`[data-leader="${id}"]`)
+  const leaderMap = new Map<string, SVGPathElement>()
+  for (const path of root.querySelectorAll<SVGPathElement>('[data-leader]')) {
+    const id = path.dataset.leader
+    if (id) leaderMap.set(id, path)
+  }
+  const leader = (id: string): SVGPathElement | null => leaderMap.get(id) ?? null
   const selectLeader = leader('select')
   const isolateBtn = q<HTMLButtonElement>('[data-tool="isolate"]')
   const resetBtn = q<HTMLButtonElement>('[data-tool="reset"]')
@@ -148,71 +153,134 @@ export function mountExplorerStage(host: ExplorerStageHost): ExplorerStageHandle
 
         let calloutSize = { width: 0, height: 0 }
         let keySizes = keyItems.map(() => ({ width: 0, height: 0 }))
+        let stageWidth = canvas.clientWidth
+        let stageHeight = canvas.clientHeight
+        let labelsDirty = true
+        const lastCam = new Float64Array(16)
+        const lastKeyTransform = keyItems.map(() => '')
+        const lastKeyLeader = keyItems.map(() => '')
+        let lastCalloutTransform = ''
+        let lastCalloutBehind = ''
+        let lastSelectLeader = ''
+        const keyRows = keyItems.map((item, index) => ({
+          item,
+          index,
+          anchor: item.dataset.layerAnchor ?? '',
+          leaderPath: leader(item.dataset.layerAnchor ?? ''),
+          edgeX: 0,
+          edgeY: 0,
+        }))
+
         const measureLabels = (): void => {
           if (callout && !callout.hidden) {
             calloutSize = { width: callout.offsetWidth, height: callout.offsetHeight }
           }
           keySizes = keyItems.map((item) => ({ width: item.offsetWidth, height: item.offsetHeight }))
+          labelsDirty = true
         }
 
         function pinKey(pinned: boolean): void {
           if (!key) return
           key.hidden = !pinned
+          labelsDirty = true
           if (pinned) return
-          for (const item of keyItems) item.style.transform = ''
-          for (const item of keyItems) leader(item.dataset.layerAnchor ?? '')?.setAttribute('d', '')
+          for (let i = 0; i < keyItems.length; i += 1) {
+            const item = keyItems[i]!
+            item.style.transform = ''
+            lastKeyTransform[i] = ''
+            leader(item.dataset.layerAnchor ?? '')?.setAttribute('d', '')
+            lastKeyLeader[i] = ''
+          }
         }
 
-        stage.onResize = (_w, h) => {
+        stage.onResize = (w, h) => {
+          stageWidth = w
+          stageHeight = h
           markers?.setViewport(h)
-          pinKey(canvas.clientWidth >= PIN_MIN_WIDTH)
+          pinKey(w >= PIN_MIN_WIDTH)
           measureLabels()
         }
-        markers.setViewport(canvas.clientHeight)
+        markers.setViewport(stageHeight)
 
         const activeStage = stage
         const activeMarkers = markers
-        const positionLabels = (): void => {
-          const width = canvas.clientWidth
-          const height = canvas.clientHeight
+        const cameraChanged = (): boolean => {
+          const e = activeStage.camera.matrixWorld.elements
+          let changed = false
+          for (let i = 0; i < 16; i += 1) {
+            if (lastCam[i] !== e[i]) {
+              lastCam[i] = e[i]!
+              changed = true
+            }
+          }
+          return changed
+        }
+        const positionLabels = (force: boolean): void => {
+          const width = stageWidth
+          const height = stageHeight
           if (!(width > 0 && height > 0)) return
+          const camMoved = cameraChanged()
+          if (!force && !labelsDirty && !camMoved) return
+          labelsDirty = false
 
           if (key && !key.hidden) {
             let floor = EDGE
-            const rows = keyItems
-              .map((item, index) => ({
-                item,
-                index,
-                edge: deckSilhouette(activeStage.camera, item.dataset.layerAnchor ?? '', width, height),
-              }))
-              .toSorted((left, right) => left.edge.y - right.edge.y)
-            for (const { item, index, edge } of rows) {
-              const size = keySizes[index] ?? { width: 0, height: 0 }
-              const top = Math.max(floor, Math.min(edge.y - size.height / 2, height - size.height - EDGE))
+            for (const row of keyRows) {
+              const edge = deckSilhouette(activeStage.camera, row.anchor, width, height)
+              row.edgeX = edge.x
+              row.edgeY = edge.y
+            }
+            keyRows.sort((left, right) => left.edgeY - right.edgeY)
+            for (const row of keyRows) {
+              const size = keySizes[row.index] ?? { width: 0, height: 0 }
+              const top = Math.max(floor, Math.min(row.edgeY - size.height / 2, height - size.height - EDGE))
               floor = top + size.height + 4
-              const x = Math.max(EDGE, Math.min(edge.x - 36 - size.width, width * 0.3 - size.width))
-              item.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+              const x = Math.max(EDGE, Math.min(row.edgeX - 36 - size.width, width * 0.3 - size.width))
+              const tf = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+              if (lastKeyTransform[row.index] !== tf) {
+                row.item.style.transform = tf
+                lastKeyTransform[row.index] = tf
+              }
               const from = x + size.width + 4
               const y = top + size.height / 2
-              leader(item.dataset.layerAnchor ?? '')?.setAttribute(
-                'd',
-                edge.x - from > 6
-                  ? `M${from.toFixed(1)} ${y.toFixed(1)}H${(edge.x - 10).toFixed(1)}L${edge.x.toFixed(1)} ${edge.y.toFixed(1)}`
-                  : '',
-              )
+              const d = row.edgeX - from > 6
+                ? `M${from.toFixed(1)} ${y.toFixed(1)}H${(row.edgeX - 10).toFixed(1)}L${row.edgeX.toFixed(1)} ${row.edgeY.toFixed(1)}`
+                : ''
+              if (lastKeyLeader[row.index] !== d) {
+                row.leaderPath?.setAttribute('d', d)
+                lastKeyLeader[row.index] = d
+              }
             }
           }
 
-          if (!callout || callout.hidden || !activeMarkers.selected) return
+          if (!callout || callout.hidden || !activeMarkers.selected) {
+            if (lastSelectLeader !== '') {
+              selectLeader?.setAttribute('d', '')
+              lastSelectLeader = ''
+            }
+            return
+          }
           const pos = activeMarkers.screenPosition(activeMarkers.selected, width, height)
           if (!pos) return
-          callout.dataset.behind = String(pos.behind)
+          const behindStr = String(pos.behind)
+          if (lastCalloutBehind !== behindStr) {
+            callout.dataset.behind = behindStr
+            lastCalloutBehind = behindStr
+          }
           const dock = (): void => {
             const left = pos.x < width / 2 ? width - calloutSize.width - EDGE : EDGE
-            callout.style.transform = `translate3d(${left.toFixed(1)}px, ${EDGE}px, 0)`
+            const tf = `translate3d(${left.toFixed(1)}px, ${EDGE}px, 0)`
+            if (lastCalloutTransform !== tf) {
+              callout.style.transform = tf
+              lastCalloutTransform = tf
+            }
             const fromX = left + calloutSize.width / 2
             const fromY = EDGE + calloutSize.height
-            selectLeader?.setAttribute('d', `M${fromX.toFixed(1)} ${fromY.toFixed(1)}L${pos.x.toFixed(1)} ${(pos.y - 12).toFixed(1)}`)
+            const d = `M${fromX.toFixed(1)} ${fromY.toFixed(1)}L${pos.x.toFixed(1)} ${(pos.y - 12).toFixed(1)}`
+            if (lastSelectLeader !== d) {
+              selectLeader?.setAttribute('d', d)
+              lastSelectLeader = d
+            }
           }
           if (width < PIN_MIN_WIDTH) {
             dock()
@@ -235,20 +303,25 @@ export function mountExplorerStage(host: ExplorerStageHost): ExplorerStageHandle
             return
           }
           const top = Math.max(EDGE, Math.min(elbowY - calloutSize.height / 2, height - calloutSize.height - EDGE))
-          callout.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+          const tf = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+          if (lastCalloutTransform !== tf) {
+            callout.style.transform = tf
+            lastCalloutTransform = tf
+          }
           const startX = pos.x + outward * 13
           const startY = pos.y - 9
-          selectLeader?.setAttribute(
-            'd',
-            `M${startX.toFixed(1)} ${startY.toFixed(1)}L${elbowX.toFixed(1)} ${elbowY.toFixed(1)}H${(outward > 0 ? left : left + calloutSize.width).toFixed(1)}`,
-          )
+          const d = `M${startX.toFixed(1)} ${startY.toFixed(1)}L${elbowX.toFixed(1)} ${elbowY.toFixed(1)}H${(outward > 0 ? left : left + calloutSize.width).toFixed(1)}`
+          if (lastSelectLeader !== d) {
+            selectLeader?.setAttribute('d', d)
+            lastSelectLeader = d
+          }
         }
 
         const originalUpdate = scene.update.bind(scene)
         scene.update = (ctx, dt) => {
           const a = originalUpdate(ctx, dt)
           const b = activeMarkers.update(dt)
-          positionLabels()
+          positionLabels(b)
           return a || b
         }
 
@@ -260,6 +333,7 @@ export function mountExplorerStage(host: ExplorerStageHost): ExplorerStageHandle
           showCallout(spec)
           scene.isolate(nextUI.isolated && spec ? spec.id : null)
           isolateBtn?.setAttribute('aria-pressed', String(Boolean(nextUI.isolated && spec)))
+          labelsDirty = true
           activeStage.invalidate()
         }
 
@@ -317,7 +391,7 @@ export function mountExplorerStage(host: ExplorerStageHost): ExplorerStageHandle
 
         const uiNow = getUIState()
         activeBundle = { remeasure: measureLabels, syncStage }
-        pinKey(canvas.clientWidth >= PIN_MIN_WIDTH)
+        pinKey(stageWidth >= PIN_MIN_WIDTH)
         measureLabels()
         syncDetailPanel(uiNow.componentId)
         syncStage(uiNow)

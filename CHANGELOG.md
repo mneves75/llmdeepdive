@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.28.1] — 2027-01-02
+
+Root-cause performance audit across the static build pipeline, 3D Signal Observatory (`/explore/`), 3D curriculum sky, lesson runtime, and critical CSS delivery.
+
+### Changed
+
+- **Parallel static build & OG card pipeline (`astro.config.mjs`, `scripts/build-astro.mjs`, `src/lib/og-render.ts`, `scripts/link-integrity.mjs`):** Enabled multi-core Astro static route concurrency (`min(16, max(4, availableParallelism()))`), launched `astro build` through a cross-platform Node wrapper setting `UV_THREADPOOL_SIZE=16`, tuned `sharp` indexed PNG encoding (`compressionLevel: 6, palette: true, effort: 1, dither: 0`) for flat vector cards, and cached parsed HTML IDs per target file in `link-integrity.mjs`. Warm `pnpm build` dropped from `39.37s` to `19.85s` (static generation for 560 HTML pages and 559 OG cards from `27.94s` to `5.35s`) while remaining 100% byte-deterministic across all 1,823 built files.
+- **Demand-driven `/explore/` 3D stage & zero-alloc render loop (`src/lib/three/stage.ts`, `src/lib/explorer-stage.ts`, `src/lib/three/scenes/transformer.ts`, `src/lib/three/markers.ts`, `src/lib/three/palette.ts`, `src/lib/three/dispose.ts`):** Stopped `requestAnimationFrame` completely when the stage is paused, off-screen, or hidden (reducing paused 1.5s steady state from 61 rAFs / 366 DOM mutations / 61 layouts to 0 DOM mutations and 0 layouts), cached leader elements, viewport size, and deck placements, replaced per-frame signal/trail allocations with a ring buffer and precomputed meridian lengths, deduplicated identical 1024×1024 engraved dial canvases (7 → 4) and shared repeated geometries, batched polar floor spokes into 2 radial-gradient strokes (from 576), lazy-created selected marker textures, batched CSS token probes into a single style flush, and explicitly disposed `InstancedMesh` buffers and shared resources once.
+- **Compositor-driven 3D curriculum sky (`src/lib/three/scenes/sky.ts`, `src/lib/sky-client.ts`, `src/styles/sky-chart.css`):** Replaced per-frame `left`/`top` CSS custom-property label positioning with compositor `transform: translate3d(...)`, updated `LineSegmentsGeometry` position and dash-distance buffers in place without recreating GPU VBOs, removed the 30 fps throttle cap and stale `lastTime` clock drift, fired zero-duration poster handoff via microtask and `transitionend`, and ensured full teardown on explicit disposal or first-frame error.
+- **Lesson runtime, search DOM commits & critical CSS (`src/lib/learning-client.ts`, `src/lib/search-client.ts`, `src/components/ContinueLesson.astro`, `src/styles/global.css`):** Batched scroll-region `ResizeObserver` reads before writes, cached `scroll-padding-top` in the lesson section rail, committed search results in a single `replaceChildren(...items)` call, and folded `ContinueLesson`'s seven CSS rules into `global.css` to remove one render-blocking stylesheet request (`-504 B` to `-627 B` cold transfer) on `/`, `/pt-br/`, `/tracks/`, and `/roadmap/` while maintaining `0.000000` CLS.
+- **Dependencies (`package.json`, `pnpm-workspace.yaml`):** Removed unused dev dependency `@fontsource-variable/mona-sans` and updated the dev-only `miniflare>ws` override to `8.23.4`.
+
 ## [0.28.0] — 2026-12-30
 
 ### Added

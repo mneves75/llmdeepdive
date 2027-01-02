@@ -59,10 +59,11 @@ const FADE_END = 0.3
 const PICK_RADIUS_PX = 28
 
 interface Marker {
+  index: number
   spec: MarkerSpec
   sprite: THREE.Sprite
   texture: THREE.CanvasTexture
-  selectedTexture: THREE.CanvasTexture
+  selectedTexture: THREE.CanvasTexture | null
   anchor: THREE.Vector3
   /** Surface normal for the facing test; null means "always facing". */
   outward: THREE.Vector3 | null
@@ -158,6 +159,7 @@ export class MarkerLayer {
   readonly group = new THREE.Group()
 
   private markers: Marker[] = []
+  private specsList: readonly MarkerSpec[] = []
   /** 0 until the canvas has been measured; see `markerPixelScale`. */
   private pixelScale = 0
   private selectedId: string | null = null
@@ -179,16 +181,16 @@ export class MarkerLayer {
 
   set(specs: readonly MarkerSpec[]): void {
     this.clear()
+    this.specsList = [...specs]
     for (const [index, spec] of specs.entries()) {
       const texture = markerTexture(this.style, index, false)
-      const selectedTexture = markerTexture(this.style, index, true)
       const material = new THREE.SpriteMaterial({ map: texture, depthTest: true, depthWrite: false, toneMapped: false, transparent: true })
       const sprite = new THREE.Sprite(material)
       sprite.material.sizeAttenuation = false
       const anchor = new THREE.Vector3(...spec.position)
       sprite.position.copy(anchor)
       this.group.add(sprite)
-      this.markers.push({ spec, sprite, texture, selectedTexture, anchor, outward: outwardNormal(anchor), opacity: 1 })
+      this.markers.push({ index, spec, sprite, texture, selectedTexture: null, anchor, outward: outwardNormal(anchor), opacity: 1 })
     }
   }
 
@@ -220,13 +222,20 @@ export class MarkerLayer {
       // Exponential ease, frame-rate independent.
       const eased = 1 - Math.exp(-dt * 12)
       const next = m.opacity + (target - m.opacity) * eased
-      if (Math.abs(next - m.opacity) > 0.002) changed = true
-      m.opacity = next
+      if (Math.abs(target - next) > 0.002) {
+        m.opacity = next
+        changed = true
+      } else {
+        m.opacity = target
+      }
 
       const selected = m.spec.id === this.selectedId
-      m.sprite.material.map = selected ? m.selectedTexture : m.texture
-      m.sprite.material.opacity = next
-      m.sprite.visible = m.sprite.material.opacity > 0.02
+      const desiredMap = selected
+        ? (m.selectedTexture ??= markerTexture(this.style, m.index, true))
+        : m.texture
+      if (m.sprite.material.map !== desiredMap) m.sprite.material.map = desiredMap
+      m.sprite.material.opacity = m.opacity
+      m.sprite.visible = m.opacity > 0.02
 
       // The selected texture carries the reticle around the same-size disc, so
       // it is drawn larger to keep the numeral the same size on screen.
@@ -287,7 +296,7 @@ export class MarkerLayer {
   }
 
   get specs(): readonly MarkerSpec[] {
-    return this.markers.map((m) => m.spec)
+    return this.specsList
   }
 
   /** Keyboard cycling. `delta` is +1 or -1. Wraps. */
@@ -306,11 +315,12 @@ export class MarkerLayer {
   clear(): void {
     for (const m of this.markers) {
       m.texture.dispose()
-      m.selectedTexture.dispose()
+      m.selectedTexture?.dispose()
       m.sprite.material.dispose()
       this.group.remove(m.sprite)
     }
     this.markers = []
+    this.specsList = []
     this.selectedId = null
   }
 

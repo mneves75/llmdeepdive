@@ -85,8 +85,13 @@ export interface DeckPlacement {
   top: number
 }
 
-/** Plate centre and extent of every deck, bottom to top. */
-export function deckLayout(): Map<string, DeckPlacement> {
+let deckLayoutCache: Map<string, DeckPlacement> | null = null
+let spanRingsCache: ReadonlyArray<[number, number]> | null = null
+const _side = new THREE.Vector3()
+const _point = new THREE.Vector3()
+
+function cachedLayout(): Map<string, DeckPlacement> {
+  if (deckLayoutCache) return deckLayoutCache
   const out = new Map<string, DeckPlacement>()
   let cursor = BASE_Y + PLINTH_H + PLINTH_GAP
   for (const deck of DECKS) {
@@ -94,7 +99,23 @@ export function deckLayout(): Map<string, DeckPlacement> {
     out.set(deck.id, { y: cursor + deck.plate / 2, plate: deck.plate, rise: deck.rise, top })
     cursor = top + DECK_GAP
   }
+  deckLayoutCache = out
   return out
+}
+
+/** Plate centre and extent of every deck, bottom to top. */
+export function deckLayout(): Map<string, DeckPlacement> {
+  const out = new Map<string, DeckPlacement>()
+  for (const [id, entry] of cachedLayout()) out.set(id, { ...entry })
+  return out
+}
+
+function spanRings(): ReadonlyArray<[number, number]> {
+  if (spanRingsCache) return spanRingsCache
+  const rings: Array<[number, number]> = [[BASE_Y + PLINTH_H / 2, PLINTH_R]]
+  for (const deck of cachedLayout().values()) rings.push([deck.y, PORT_RADIUS + PORT_CLEARANCE])
+  spanRingsCache = rings
+  return rings
 }
 
 const placement = (layout: Map<string, DeckPlacement>, id: string): DeckPlacement =>
@@ -133,7 +154,7 @@ const PORTS: ReadonlyArray<{ id: string; deck: string; angle: number; label: str
 const PORT_RADIUS = RIM_RADIUS + 0.04
 const PORT_CLEARANCE = 0.14
 export function transformerMarkers(): MarkerSpec[] {
-  const layout = deckLayout()
+  const layout = cachedLayout()
   return PORTS.map(({ id, deck, angle, label, detail }) => {
     const p = radial(PORT_RADIUS, (angle * Math.PI) / 180, placement(layout, deck).y)
     return { id, label, detail, position: [p.x, p.y, p.z] }
@@ -216,6 +237,7 @@ interface Journey {
   depart: number[]
   exitY: number
   meridians: Record<'residual-1' | 'residual-2', THREE.Vector3[]>
+  meridianLengths: Record<'residual-1' | 'residual-2', Float64Array>
 }
 
 const smoother = (t: number): number => {
@@ -223,17 +245,32 @@ const smoother = (t: number): number => {
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
 
-function along(points: readonly THREE.Vector3[], t: number): THREE.Vector3 {
-  const lengths = [0]
-  for (let i = 1; i < points.length; i += 1) lengths.push(lengths[i - 1]! + points[i - 1]!.distanceTo(points[i]!))
-  const target = Math.min(Math.max(t, 0), 1) * lengths[lengths.length - 1]!
+function cumulativeLengths(points: readonly THREE.Vector3[]): Float64Array {
+  const lengths = new Float64Array(points.length)
   for (let i = 1; i < points.length; i += 1) {
-    if (target <= lengths[i]!) {
-      const span = lengths[i]! - lengths[i - 1]! || 1
-      return points[i - 1]!.clone().lerp(points[i]!, (target - lengths[i - 1]!) / span)
-    }
+    lengths[i] = lengths[i - 1]! + points[i - 1]!.distanceTo(points[i]!)
   }
-  return points[points.length - 1]!.clone()
+  return lengths
+}
+
+function alongInto(points: readonly THREE.Vector3[], lengths: Float64Array, t: number, out: SignalPoint): void {
+  const last = points.length - 1
+  const target = Math.min(Math.max(t, 0), 1) * (lengths[last] ?? 0)
+  let lo = 1
+  let hi = last
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (lengths[mid]! < target) lo = mid + 1
+    else hi = mid
+  }
+  const a = points[lo - 1]!
+  const b = points[lo]!
+  const prev = lengths[lo - 1]!
+  const span = lengths[lo]! - prev || 1
+  const u = (target - prev) / span
+  out.x = a.x + (b.x - a.x) * u
+  out.y = a.y + (b.y - a.y) * u
+  out.z = a.z + (b.z - a.z) * u
 }
 
 function meridian(y0: number, y1: number, steps = 48): THREE.Vector3[] {
@@ -250,7 +287,7 @@ function meridian(y0: number, y1: number, steps = 48): THREE.Vector3[] {
 let journeyCache: Journey | null = null
 function journey(): Journey {
   if (journeyCache) return journeyCache
-  const layout = deckLayout()
+  const layout = cachedLayout()
   const embedding = placement(layout, 'embedding')
   const ffn = placement(layout, 'ffn')
   const tileY = plateTop(embedding) + 0.035
@@ -269,9 +306,12 @@ function journey(): Journey {
   const depart: number[] = []
   let clock = 0
   for (const point of waypoints) { arrive.push((clock += point.travel)); depart.push((clock += point.dwell)) }
+  const r1 = meridian(tileY - 0.02, yOf('residual-1'))
+  const r2 = meridian(yOf('residual-1'), yOf('residual-2'))
   journeyCache = {
     start: radial(0.62, FRONT, tileY), waypoints, arrive, depart, exitY: crownY(layout) + CROWN_H / 2 + 0.12,
-    meridians: { 'residual-1': meridian(tileY - 0.02, yOf('residual-1')), 'residual-2': meridian(yOf('residual-1'), yOf('residual-2')) },
+    meridians: { 'residual-1': r1, 'residual-2': r2 },
+    meridianLengths: { 'residual-1': cumulativeLengths(r1), 'residual-2': cumulativeLengths(r2) },
   }
   return journeyCache
 }
@@ -282,7 +322,7 @@ export function bypassPaths(): Record<'residual-1' | 'residual-2', SignalPoint[]
   return { 'residual-1': plain(meridians['residual-1']), 'residual-2': plain(meridians['residual-2']) }
 }
 
-export function signalAt(seconds: number): SignalState {
+function sampleSignal(seconds: number, state: SignalState, twinBuf: SignalPoint): SignalState {
   const path = journey()
   const t = ((seconds % JOURNEY_SECONDS) + JOURNEY_SECONDS) % JOURNEY_SECONDS
   const { waypoints, arrive, depart } = path
@@ -290,16 +330,27 @@ export function signalAt(seconds: number): SignalState {
   const exitStart = depart[last] ?? 0
   const exitEnd = exitStart + 0.9
   const fadeEnd = exitEnd + 0.5
-  const state: SignalState = { main: { x: 0, y: 0, z: 0 }, twin: null, bypass: null, deck: 'embedding', presence: 1, attention: 0, core: 0, sample: 0 }
-  const set = (p: THREE.Vector3) => { state.main = { x: p.x, y: p.y, z: p.z } }
+  state.twin = null
+  state.bypass = null
+  state.deck = 'embedding'
+  state.presence = 1
+  state.attention = 0
+  state.core = 0
+  state.sample = 0
   const firstArrive = arrive[0] ?? 0
   if (t < firstArrive) {
-    set(path.start.clone().lerp(new THREE.Vector3(0, path.start.y, 0), smoother(t / firstArrive)))
+    const u = smoother(t / firstArrive)
+    const inv = 1 - u
+    state.main.x = path.start.x * inv
+    state.main.y = path.start.y
+    state.main.z = path.start.z * inv
     state.presence = Math.min(1, t / 0.35)
   } else if (t >= exitStart) {
     const u = smoother((t - exitStart) / (exitEnd - exitStart))
     const fromY = waypoints[last]?.y ?? 0
-    set(new THREE.Vector3(0, fromY + (path.exitY - fromY) * u, 0))
+    state.main.x = 0
+    state.main.y = fromY + (path.exitY - fromY) * u
+    state.main.z = 0
     state.deck = 'lm-head'
     state.presence = t < exitEnd ? 1 : Math.max(0, 1 - (t - exitEnd) / (fadeEnd - exitEnd))
   } else {
@@ -308,18 +359,22 @@ export function signalAt(seconds: number): SignalState {
     const here = waypoints[i]!; const leave = depart[i] ?? 0; const next = waypoints[i + 1]
     state.deck = here.deck
     const u = t >= leave && next ? smoother((t - leave) / ((arrive[i + 1] ?? leave) - leave)) : 0
-    set(new THREE.Vector3(0, here.y + (next ? (next.y - here.y) * u : 0), 0))
+    state.main.x = 0
+    state.main.y = here.y + (next ? (next.y - here.y) * u : 0)
+    state.main.z = 0
   }
-  const legs: Array<['residual-1' | 'residual-2', number, number]> = [
-    ['residual-1', depart[0] ?? 0, arrive[3] ?? 0],
-    ['residual-2', depart[3] ?? 0, arrive[6] ?? 0],
-  ]
-  for (const [id, from, to] of legs) {
-    if (t > from && t < to) {
-      const p = along(path.meridians[id], smoother((t - from) / (to - from)))
-      state.twin = { x: p.x, y: p.y, z: p.z }
-      state.bypass = id
-    }
+  const r1From = depart[0] ?? 0
+  const r1To = arrive[3] ?? 0
+  const r2From = depart[3] ?? 0
+  const r2To = arrive[6] ?? 0
+  if (t > r1From && t < r1To) {
+    alongInto(path.meridians['residual-1'], path.meridianLengths['residual-1'], smoother((t - r1From) / (r1To - r1From)), twinBuf)
+    state.twin = twinBuf
+    state.bypass = 'residual-1'
+  } else if (t > r2From && t < r2To) {
+    alongInto(path.meridians['residual-2'], path.meridianLengths['residual-2'], smoother((t - r2From) / (r2To - r2From)), twinBuf)
+    state.twin = twinBuf
+    state.bypass = 'residual-2'
   }
   const aFrom = depart[2] ?? 0
   const aTo = arrive[3] ?? 0
@@ -329,6 +384,14 @@ export function signalAt(seconds: number): SignalState {
   const sFrom = arrive[last] ?? 0
   if (t > sFrom - 0.2) state.sample = Math.min(1, (t - (sFrom - 0.2)) / 0.3) * Math.max(0, 1 - Math.max(0, t - exitEnd) / 0.5)
   return state
+}
+
+export function signalAt(seconds: number): SignalState {
+  return sampleSignal(
+    seconds,
+    { main: { x: 0, y: 0, z: 0 }, twin: null, bypass: null, deck: 'embedding', presence: 1, attention: 0, core: 0, sample: 0 },
+    { x: 0, y: 0, z: 0 },
+  )
 }
 
 // ---- Materials ----------------------------------------------------------------
@@ -397,9 +460,10 @@ function addMesh<G extends THREE.BufferGeometry, M extends THREE.Material>(
 }
 
 function addSpokes(parent: THREE.Object3D, count: number, radius: number, length: number, tube: number, y: number, offset: number, mat: THREE.Material): void {
+  const geom = new THREE.CylinderGeometry(tube, tube, length, 6)
   for (let i = 0; i < count; i += 1) {
     const angle = offset + (i / count) * Math.PI * 2
-    addMesh(parent, new THREE.CylinderGeometry(tube, tube, length, 6), mat, '', {
+    addMesh(parent, geom, mat, '', {
       pos: radial(radius, angle, y), ry: -angle, rz: Math.PI / 2,
     })
   }
@@ -437,11 +501,11 @@ function drawDial(ctx: CanvasRenderingContext2D, size: number, ink: string, base
  * it: where a label in the left margin should point its leader.
  */
 export function deckSilhouette(camera: THREE.Camera, deckId: string, width: number, height: number): { x: number; y: number } {
-  const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize()
-  const point = new THREE.Vector3(0, placement(deckLayout(), deckId).y, 0)
-    .addScaledVector(side, -(RIM_RADIUS + 0.05))
+  _side.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize()
+  _point.set(0, placement(cachedLayout(), deckId).y, 0)
+    .addScaledVector(_side, -(RIM_RADIUS + 0.05))
     .project(camera)
-  return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height }
+  return { x: ((_point.x + 1) / 2) * width, y: ((1 - _point.y) / 2) * height }
 }
 
 /**
@@ -451,16 +515,13 @@ export function deckSilhouette(camera: THREE.Camera, deckId: string, width: numb
  * nearest deck is the widest on screen under perspective.
  */
 export function instrumentSpan(camera: THREE.Camera, width: number): { left: number; right: number } {
-  const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize()
-  const rings: Array<[number, number]> = [[BASE_Y + PLINTH_H / 2, PLINTH_R]]
-  for (const deck of deckLayout().values()) rings.push([deck.y, PORT_RADIUS + PORT_CLEARANCE])
+  _side.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize()
   let left = Number.POSITIVE_INFINITY
   let right = Number.NEGATIVE_INFINITY
-  const point = new THREE.Vector3()
-  for (const [y, radius] of rings) {
+  for (const [y, radius] of spanRings()) {
     for (const sign of [-1, 1]) {
-      point.set(0, y, 0).addScaledVector(side, sign * radius).project(camera)
-      const x = ((point.x + 1) / 2) * width
+      _point.set(0, y, 0).addScaledVector(_side, sign * radius).project(camera)
+      const x = ((_point.x + 1) / 2) * width
       left = Math.min(left, x)
       right = Math.max(right, x)
     }
@@ -481,8 +542,16 @@ export class TransformerScene implements SceneModule {
   private core: THREE.MeshPhysicalMaterial | null = null
   private sampled: THREE.MeshPhysicalMaterial | null = null
   private queryStar: THREE.Mesh | null = null
-  private textures: THREE.Texture[] = []
-  private readonly history: THREE.Vector3[] = []
+  private textures = new Map<string, THREE.CanvasTexture>()
+  private readonly historyRing = new Float32Array(TRAIL * 2 * 3)
+  private historyHead = 0
+  private historyCount = 0
+  private readonly trailMatrix = new THREE.Matrix4()
+  private readonly trailPos = new THREE.Vector3()
+  private readonly scratchSignal: SignalState = {
+    main: { x: 0, y: 0, z: 0 }, twin: null, bypass: null, deck: 'embedding', presence: 1, attention: 0, core: 0, sample: 0,
+  }
+  private readonly scratchTwin: SignalPoint = { x: 0, y: 0, z: 0 }
   private time: number
 
   // Written out rather than as a parameter property: that is TypeScript-only
@@ -494,7 +563,7 @@ export class TransformerScene implements SceneModule {
   }
 
   build(ctx: SceneContext): void {
-    const layout = deckLayout()
+    const layout = cachedLayout()
     // Materials are per assembly, never shared across them: isolation fades
     // one assembly's materials, and a shared steel would fade every deck.
     const m = (): Materials => materials(this.palette)
@@ -531,8 +600,11 @@ export class TransformerScene implements SceneModule {
   }
 
   private engraved(ink: number, alpha: number, ticks: number): THREE.CanvasTexture | null {
+    const key = `${ink}:${alpha}:${ticks}`
+    const cached = this.textures.get(key)
+    if (cached) return cached
     const texture = engraving(1024, (ctx, size) => drawDial(ctx, size, css(ink, alpha), 'rgb(0 0 0 / 0)', ticks))
-    if (texture) this.textures.push(texture)
+    if (texture) this.textures.set(key, texture)
     return texture
   }
 
@@ -547,9 +619,10 @@ export class TransformerScene implements SceneModule {
     switch (deck.id) {
       case 'embedding': {
         this.plate(group, at, m.porcelain, 'embedding-plate', this.engraved(this.palette.plate, 0.5, 72))
+        const tileGeom = new RoundedBoxGeometry(0.2, 0.06, 0.13, 2, 0.02)
         for (let index = 0; index < 8; index += 1) {
           const angle = FRONT + (index / 8) * Math.PI * 2
-          addMesh(group, new RoundedBoxGeometry(0.2, 0.06, 0.13, 2, 0.02), index === 0 ? m.porcelain : m.enamel, `token-tile:${index + 1}`, {
+          addMesh(group, tileGeom, index === 0 ? m.porcelain : m.enamel, `token-tile:${index + 1}`, {
             pos: radial(0.62, angle, top + 0.03), ry: -angle,
           })
         }
@@ -631,15 +704,20 @@ export class TransformerScene implements SceneModule {
     const coreY = base + 0.16
     addMesh(group, new THREE.SphereGeometry(0.17, 48, 32), m.warm, 'compute-core', { y: coreY })
     this.core = m.warm
+    const hoopGeom = new THREE.TorusGeometry(0.25, 0.006, 8, 96)
     for (const [index, tilt] of [0.6, -0.6].entries()) {
-      addMesh(group, new THREE.TorusGeometry(0.25, 0.006, 8, 96), m.steel, `core-hoop:${index + 1}`, {
+      addMesh(group, hoopGeom, m.steel, `core-hoop:${index + 1}`, {
         y: coreY, rot: [Math.PI / 2 + tilt, 0, tilt * 0.6],
       })
     }
+    const vaneGeoms = [
+      new RoundedBoxGeometry(0.46, 0.2, 0.026, 1, 0.008),
+      new RoundedBoxGeometry(0.46, 0.26, 0.026, 1, 0.008),
+    ] as const
     for (let vane = 0; vane < 16; vane += 1) {
       const angle = (vane / 16) * Math.PI * 2 + Math.PI / 16
       const height = 0.2 + (vane % 2) * 0.06
-      addMesh(group, new RoundedBoxGeometry(0.46, height, 0.026, 1, 0.008), m.enamel, `compute-vane:${vane + 1}`, {
+      addMesh(group, vaneGeoms[vane % 2]!, m.enamel, `compute-vane:${vane + 1}`, {
         pos: radial(0.64, angle, base + height / 2), ry: -angle,
       })
     }
@@ -718,10 +796,11 @@ export class TransformerScene implements SceneModule {
     frame.add(struts)
 
     const ys = DECKS.map((deck) => placement(layout, deck.id))
+    const chevronGeom = new THREE.ConeGeometry(0.034, 0.06, 20)
     for (let index = 0; index < ys.length - 1; index += 1) {
       const below = ys[index] as DeckPlacement
       const above = ys[index + 1] as DeckPlacement
-      addMesh(frame, new THREE.ConeGeometry(0.034, 0.06, 20), m.porcelain, `direction-chevron:${index + 1}`, {
+      addMesh(frame, chevronGeom, m.porcelain, `direction-chevron:${index + 1}`, {
         y: (below.top + (above.y - above.plate / 2)) / 2,
       })
     }
@@ -759,7 +838,7 @@ export class TransformerScene implements SceneModule {
     ctx.root.add(signal)
     this.signal = signal; this.head = head; this.trail = trail; this.twin = twin
     this.partGroups.set('__signal', [signal])
-    this.place(signalAt(this.time))
+    this.place(sampleSignal(this.time, this.scratchSignal, this.scratchTwin))
   }
 
   private place(state: SignalState): void {
@@ -767,13 +846,20 @@ export class TransformerScene implements SceneModule {
     this.head.position.set(state.main.x, state.main.y, state.main.z)
     ;(this.head.material as THREE.MeshBasicMaterial).opacity = state.presence
     this.head.scale.setScalar(0.4 + 0.6 * state.presence)
-    this.history.unshift(this.head.position.clone())
-    if (this.history.length > TRAIL * 2) this.history.length = TRAIL * 2
-    const matrix = new THREE.Matrix4()
+    const cap = TRAIL * 2
+    const writeOff = this.historyHead * 3
+    this.historyRing[writeOff] = state.main.x
+    this.historyRing[writeOff + 1] = state.main.y
+    this.historyRing[writeOff + 2] = state.main.z
+    this.historyHead = (this.historyHead + 1) % cap
+    if (this.historyCount < cap) this.historyCount += 1
     for (let index = 0; index < TRAIL; index += 1) {
-      const point = this.history[Math.min(index * 2, this.history.length - 1)] ?? this.head.position
+      const age = Math.min(index * 2, this.historyCount - 1)
+      const slot = (this.historyHead - 1 - age + cap) % cap
+      const off = slot * 3
+      this.trailPos.set(this.historyRing[off]!, this.historyRing[off + 1]!, this.historyRing[off + 2]!)
       const scale = (1 - index / TRAIL) * state.presence
-      this.trail.setMatrixAt(index, matrix.makeScale(scale, scale, scale).setPosition(point))
+      this.trail.setMatrixAt(index, this.trailMatrix.makeScale(scale, scale, scale).setPosition(this.trailPos))
     }
     this.trail.instanceMatrix.needsUpdate = true
     this.twin.visible = state.twin !== null
@@ -798,7 +884,8 @@ export class TransformerScene implements SceneModule {
     if (this.queryStar) this.queryStar.scale.setScalar(1)
     if (this.core) this.core.emissiveIntensity = 0.22
     if (this.sampled) this.sampled.emissiveIntensity = 0
-    this.history.length = 0
+    this.historyCount = 0
+    this.historyHead = 0
   }
 
   update(ctx: SceneContext, dt: number): boolean {
@@ -806,7 +893,7 @@ export class TransformerScene implements SceneModule {
     this.applyMotion(ctx.motion)
     if (!ctx.motion) return false
     this.time = (this.time + dt) % JOURNEY_SECONDS
-    this.place(signalAt(this.time))
+    this.place(sampleSignal(this.time, this.scratchSignal, this.scratchTwin))
     return true
   }
 
@@ -831,12 +918,14 @@ export class TransformerScene implements SceneModule {
   }
 
   dispose(): void {
-    for (const texture of this.textures) texture.dispose()
-    this.textures = []
+    // Every engraved texture is owned by materials mounted under ctx.root and
+    // disposed once by disposeSubtree(root) in Stage.unmount().
+    this.textures.clear()
     this.partGroups.clear()
     this.pulses = []
     this.signal = this.head = this.trail = this.twin = this.core = this.sampled = this.queryStar = null
-    this.history.length = 0
+    this.historyCount = 0
+    this.historyHead = 0
   }
 }
 

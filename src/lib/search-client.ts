@@ -240,15 +240,16 @@ export function mountSearch(options: SearchMountOptions = {}): () => void {
     if (seq !== state.seq) return
 
     const results = loaded.filter((r) => isRelevantExcerpt(query, r.excerpt)).slice(0, 8)
-    list.replaceChildren()
+    const items: HTMLLIElement[] = []
     for (const r of results) {
       const href = sanitizeSearchUrl(r.url, location.origin, location.href)
       if (!href) continue
-      list.append(el('li', {}, el('a', { href },
+      items.push(el('li', {}, el('a', { href },
         el('span', { class: 'search__title' }, r.meta?.title ?? String(r.url)),
         el('span', { class: 'search__excerpt' }, decodePagefindExcerpt(r.excerpt)))))
     }
-    const count = list.children.length
+    list.replaceChildren(...items)
+    const count = items.length
     dispatch({ type: 'QUERY_SUCCEEDED', seq, count })
     if (count > 0 && pendingSubmitQuery !== null && (input.value ?? '').trim() === pendingSubmitQuery) {
       pendingSubmitQuery = null

@@ -14,10 +14,10 @@ import { FIELD_PALETTE, type ScenePalette } from './palette'
  * several labs starts blanking canvases with no error. One context, reused, has
  * no such ceiling.
  *
- * Rendering is on demand. `requestAnimationFrame` always reschedules, but the
- * draw is skipped unless something marked the stage dirty or a tween declared
- * it needs more frames via `busy()`. An idle scene costs approximately nothing,
- * which matters when most of the site is prose with a canvas somewhere on it.
+ * Rendering is strictly on demand: `requestAnimationFrame` only runs while the
+ * stage is visible on screen and something is moving, damping, busy, or dirty.
+ * Once settled (or paused, off-screen, or in a background tab), no animation
+ * frames are scheduled at all — an idle scene costs zero CPU and zero wakeups.
  */
 
 export interface StageOptions {
@@ -84,7 +84,11 @@ export class Stage {
   private readonly env: THREE.Texture
   private readonly resizeObserver: ResizeObserver
   private readonly intersectionObserver: IntersectionObserver
-  private readonly onVisibility = (): void => { this.pageVisible = document.visibilityState === 'visible'; this.invalidate() }
+  private readonly onVisibility = (): void => {
+    this.pageVisible = document.visibilityState === 'visible'
+    if (!this.pageVisible) this.stopLoop()
+    else this.invalidate()
+  }
   private readonly motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   private readonly onMotionPreference = (): void => { this.applyMotionPreference(); this.onMotionChange?.(this.motionWanted) }
   private module: SceneModule | null = null
@@ -94,6 +98,8 @@ export class Stage {
   private onScreen = true
   private pageVisible = true
   private interactionUntil = 0
+  private inUpdate = false
+  private resumeTimer: ReturnType<typeof setTimeout> | undefined
   private motionWanted: boolean
   private disposed = false
 
@@ -129,7 +135,19 @@ export class Stage {
     })
     this.controls.target.set(0, -0.28, 0)
     this.controls.update()
-    this.controls.addEventListener('start', () => { this.interactionUntil = performance.now() + AUTOROTATE_RESUME_MS; this.invalidate() })
+    this.controls.addEventListener('start', () => {
+      this.interactionUntil = performance.now() + AUTOROTATE_RESUME_MS
+      this.clearResumeTimer()
+      this.invalidate()
+    })
+    this.controls.addEventListener('change', () => {
+      if (!this.inUpdate) this.invalidate()
+    })
+    this.controls.addEventListener('end', () => {
+      this.interactionUntil = performance.now() + AUTOROTATE_RESUME_MS
+      this.scheduleResume()
+      this.invalidate()
+    })
 
     this.env = this.buildEnvironment()
     this.scene.environment = this.env
@@ -138,14 +156,17 @@ export class Stage {
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(this.canvas)
-    this.intersectionObserver = new IntersectionObserver(([entry]) => { this.onScreen = entry?.isIntersecting ?? false; this.invalidate() }, { rootMargin: '120px' })
+    this.intersectionObserver = new IntersectionObserver(([entry]) => {
+      this.onScreen = entry?.isIntersecting ?? false
+      if (!this.onScreen) this.stopLoop()
+      else this.invalidate()
+    }, { rootMargin: '120px' })
     this.intersectionObserver.observe(this.canvas)
 
     document.addEventListener('visibilitychange', this.onVisibility)
     this.motionQuery.addEventListener('change', this.onMotionPreference)
     this.applyMotionPreference()
     this.resize()
-    this.animate()
   }
 
   private buildEnvironment(): THREE.Texture {
@@ -216,19 +237,26 @@ export class Stage {
       ctx.arc(centre, centre, radius, 0, Math.PI * 2)
       ctx.stroke()
     }
-    for (let line = 0; line < 24; line += 1) {
-      const a = (line / 24) * Math.PI * 2
-      for (let step = 0; step < 24; step += 1) {
-        const r0 = (step / 24) * centre
-        const r1 = ((step + 1) / 24) * centre
-        if (r0 < centre * 0.12) continue
-        ctx.strokeStyle = `rgb(${rgb} / ${0.42 * fade(r1)})`
-        ctx.lineWidth = line % 6 === 0 ? 2 : 1.1
-        ctx.beginPath()
-        ctx.moveTo(centre + Math.cos(a) * r0, centre + Math.sin(a) * r0)
-        ctx.lineTo(centre + Math.cos(a) * r1, centre + Math.sin(a) * r1)
-        ctx.stroke()
+    const innerR = centre * 0.12
+    const spokeGrad = ctx.createRadialGradient(centre, centre, innerR, centre, centre, centre)
+    for (let s = 0; s <= 5; s += 1) {
+      const u = s / 5
+      const r = innerR + (centre - innerR) * u
+      spokeGrad.addColorStop(u, `rgb(${rgb} / ${(0.42 * fade(r)).toFixed(4)})`)
+    }
+    ctx.strokeStyle = spokeGrad
+    for (const [major, width] of [[true, 2], [false, 1.1]] as const) {
+      ctx.lineWidth = width
+      ctx.beginPath()
+      for (let line = 0; line < 24; line += 1) {
+        if ((line % 6 === 0) !== major) continue
+        const a = (line / 24) * Math.PI * 2
+        const cos = Math.cos(a)
+        const sin = Math.sin(a)
+        ctx.moveTo(centre + cos * innerR, centre + sin * innerR)
+        ctx.lineTo(centre + cos * centre, centre + sin * centre)
       }
+      ctx.stroke()
     }
     const shadow = ctx.createRadialGradient(centre, centre, 0, centre, centre, centre * 0.2)
     shadow.addColorStop(0, 'rgb(0 0 0 / 0.55)')
@@ -254,14 +282,46 @@ export class Stage {
   private context(): SceneContext {
     return { root: this.root, scene: this.scene, camera: this.camera, busy: (s) => this.busy(s), invalidate: () => this.invalidate(), motion: this.motionWanted }
   }
-  invalidate(): void { this.dirty = true }
-  busy(seconds: number): void { this.busyUntil = Math.max(this.busyUntil, performance.now() + seconds * 1000); this.dirty = true }
-  setMotion(on: boolean): void { this.motionWanted = on; this.invalidate() }
+  invalidate(): void { this.dirty = true; this.schedule(true) }
+  busy(seconds: number): void { this.busyUntil = Math.max(this.busyUntil, performance.now() + seconds * 1000); this.dirty = true; this.schedule(true) }
+  setMotion(on: boolean): void {
+    this.motionWanted = on
+    if (!on) this.clearResumeTimer()
+    else if (performance.now() < this.interactionUntil) this.scheduleResume()
+    this.invalidate()
+  }
   get motion(): boolean { return this.motionWanted }
+  private clearResumeTimer(): void {
+    if (this.resumeTimer !== undefined) {
+      clearTimeout(this.resumeTimer)
+      this.resumeTimer = undefined
+    }
+  }
+  private scheduleResume(): void {
+    this.clearResumeTimer()
+    if (!this.motionWanted || this.disposed) return
+    const delay = Math.max(0, this.interactionUntil - performance.now())
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = undefined
+      this.invalidate()
+    }, delay)
+  }
+  private stopLoop(): void {
+    if (this.frame) {
+      cancelAnimationFrame(this.frame)
+      this.frame = 0
+    }
+  }
+  private schedule(waking: boolean): void {
+    if (this.disposed || this.frame || !this.onScreen || !this.pageVisible) return
+    if (waking) this.timer.update(performance.now())
+    this.frame = requestAnimationFrame(this.animate)
+  }
   private applyMotionPreference(): void {
     const reduced = this.motionQuery.matches
     this.motionWanted = !reduced
     this.controls.enableDamping = !reduced
+    if (reduced) this.clearResumeTimer()
     this.invalidate()
   }
   private applyAutoRotate(now: number): void { this.controls.autoRotate = this.motionWanted && now >= this.interactionUntil }
@@ -271,23 +331,29 @@ export class Stage {
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix()
     this.onResize?.(w, h); this.invalidate()
   }
-  private readonly animate = (): void => {
-    if (this.disposed) return
-    this.frame = requestAnimationFrame(this.animate)
-    if (!this.onScreen || !this.pageVisible) return
-    const now = performance.now()
+  private readonly animate = (now = performance.now()): void => {
+    this.frame = 0
+    if (this.disposed || !this.onScreen || !this.pageVisible) return
     this.applyAutoRotate(now)
-    const dt = Math.min(this.timer.update(now).getDelta(), 0.1)
+    const dt = Math.min(Math.max(this.timer.update(now).getDelta(), 0), 0.1)
+    this.inUpdate = true
     const controlsChanged = this.controls.update(dt)
+    this.inUpdate = false
     const moduleWants = this.module?.update?.(this.context(), dt) ?? false
-    if (!this.dirty && !controlsChanged && !moduleWants && now >= this.busyUntil) return
-    this.dirty = false
-    this.renderer.render(this.scene, this.camera)
+    const busy = now < this.busyUntil
+    if (this.dirty || controlsChanged || moduleWants || busy) {
+      this.dirty = false
+      this.renderer.render(this.scene, this.camera)
+    }
+    if (controlsChanged || moduleWants || busy || this.controls.autoRotate || this.dirty) {
+      this.schedule(false)
+    }
   }
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    cancelAnimationFrame(this.frame)
+    this.stopLoop()
+    this.clearResumeTimer()
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.motionQuery.removeEventListener('change', this.onMotionPreference)
     this.resizeObserver.disconnect(); this.intersectionObserver.disconnect(); this.timer.dispose(); this.unmount()

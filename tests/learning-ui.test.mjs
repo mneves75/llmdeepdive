@@ -371,7 +371,7 @@ async function searchHarness({ results = [] } = {}) {
     rows: links.map((a) => ({ children: [a] })),
     get children() { return this.rows },
     anchors() { return this.rows.map((row) => row.children[0]) },
-    replaceChildren() { this.rows = [] },
+    replaceChildren(...rows) { this.rows = [...rows] },
     append(row) { this.rows.push(row) },
     getBoundingClientRect: () => ({ top: 100, bottom: 200 }),
     querySelectorAll() { return this.anchors() },

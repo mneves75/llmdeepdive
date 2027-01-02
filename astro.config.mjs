@@ -1,4 +1,5 @@
 // @ts-check
+import { availableParallelism } from 'node:os'
 import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
 import sitemap from '@astrojs/sitemap'
@@ -36,6 +37,9 @@ export default defineConfig({
     // <style> costs ~110 characters of the 2,000-character CSP line (AGENTS.md
     // invariant 6), while a linked file costs nothing and is cached immutable.
     inlineStylesheets: 'never',
+    // Generate static routes (560 HTML pages + 559 OG PNGs) across available
+    // CPU cores instead of Astro's serial default of 1.
+    concurrency: Math.min(16, Math.max(4, availableParallelism())),
   },
 
   i18n: {

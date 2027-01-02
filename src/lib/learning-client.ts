@@ -207,27 +207,40 @@ export function mountLesson(env: LearningDomEnv = {}): void {
   const ResizeObs = env.ResizeObserver ?? (typeof ResizeObserver === 'undefined' ? undefined : ResizeObserver)
   const win = env.window ?? (typeof window === 'undefined' ? undefined : window)
 
-  const syncScrollRegion = (region: HTMLElement): void => {
-    region.dataset.scrollLabel ??=
-      region.getAttribute('aria-label') ??
-      (doc.documentElement?.lang === 'pt-BR' ? 'Fórmula matemática, rolável' : 'Mathematical formula, scrollable')
-    if (region.scrollWidth > region.clientWidth + 1) {
-      region.setAttribute('role', 'region')
-      region.setAttribute('tabindex', '0')
-      region.setAttribute('aria-label', region.dataset.scrollLabel)
-    } else {
-      region.removeAttribute('role')
-      region.removeAttribute('tabindex')
-      region.removeAttribute('aria-label')
-    }
-  }
+  const defaultScrollLabel =
+    doc.documentElement?.lang === 'pt-BR' ? 'Fórmula matemática, rolável' : 'Mathematical formula, scrollable'
 
   const scrollRegions = doc.querySelectorAll<HTMLElement>('.katex, .table-scroll, .fig-scroll')
   if (scrollRegions.length > 0 && typeof ResizeObs !== 'undefined') {
     const observer = new ResizeObs((entries) => {
+      const measurements: Array<{
+        region: HTMLElement
+        overflows: boolean
+        hasRole: boolean
+        hasTabindex: boolean
+        ariaLabel: string | null
+      }> = []
       for (const entry of entries) {
-        if (entry.target && typeof (entry.target as HTMLElement).getAttribute === 'function') {
-          syncScrollRegion(entry.target as HTMLElement)
+        const region = entry.target as HTMLElement | null
+        if (!region || typeof region.getAttribute !== 'function') continue
+        measurements.push({
+          region,
+          overflows: region.scrollWidth > region.clientWidth + 1,
+          hasRole: region.getAttribute('role') === 'region',
+          hasTabindex: region.getAttribute('tabindex') !== null,
+          ariaLabel: region.getAttribute('aria-label'),
+        })
+      }
+      for (const { region, overflows, hasRole, hasTabindex, ariaLabel } of measurements) {
+        const label = (region.dataset.scrollLabel ??= ariaLabel ?? defaultScrollLabel)
+        if (overflows) {
+          if (!hasRole) region.setAttribute('role', 'region')
+          if (!hasTabindex) region.setAttribute('tabindex', '0')
+          if (ariaLabel !== label) region.setAttribute('aria-label', label)
+        } else {
+          if (hasRole) region.removeAttribute('role')
+          if (hasTabindex) region.removeAttribute('tabindex')
+          if (ariaLabel !== null) region.removeAttribute('aria-label')
         }
       }
     })
@@ -271,26 +284,37 @@ export function mountLesson(env: LearningDomEnv = {}): void {
     })
     let current: HTMLAnchorElement | undefined
     let frame = 0
+    let scrollPadding = 0
+    const readScrollPadding = (): void => {
+      scrollPadding = typeof getComputedStyle === 'function'
+        ? (Number.parseFloat(getComputedStyle(doc.documentElement).scrollPaddingTop) || 0)
+        : 0
+    }
     const syncRail = (): void => {
       frame = 0
       const page = doc.documentElement
       const atEnd = win.scrollY > 0 && win.scrollY + win.innerHeight >= page.scrollHeight - 1
-      const offset = Number.parseFloat(getComputedStyle(page).scrollPaddingTop) || 0
-      const line = atEnd ? win.innerHeight : offset + 2
+      const line = atEnd ? win.innerHeight : scrollPadding + 2
       const next = sections.findLast(({ heading }) => heading.getBoundingClientRect().top <= line)?.link
       if (next === current) return
+      const canScrollRail = rail.scrollWidth > rail.clientWidth + 1
+      const scrollLeft = canScrollRail ? (next ? next.offsetLeft - rail.clientWidth / 3 : 0) : 0
+      const shouldScroll = canScrollRail && (!rail.contains(doc.activeElement) || doc.activeElement === next)
       current?.removeAttribute('aria-current')
       current = next
       current?.setAttribute('aria-current', 'true')
-      if (rail.scrollWidth > rail.clientWidth + 1 && (!rail.contains(doc.activeElement) || doc.activeElement === current)) {
-        rail.scrollTo({ left: current ? current.offsetLeft - rail.clientWidth / 3 : 0 })
-      }
+      if (shouldScroll) rail.scrollTo({ left: scrollLeft })
     }
     const schedule = (): void => {
       if (!frame) frame = win.requestAnimationFrame(syncRail)
     }
+    const onResize = (): void => {
+      readScrollPadding()
+      schedule()
+    }
+    readScrollPadding()
     win.addEventListener('scroll', schedule, { passive: true })
-    win.addEventListener('resize', schedule)
+    win.addEventListener('resize', onResize, { passive: true })
     schedule()
   }
 

@@ -14,6 +14,7 @@ import {
   signalAt,
   transformerMarkers,
 } from '../src/lib/three/scenes/transformer.ts'
+import { disposeSubtree } from '../src/lib/three/dispose.ts'
 
 const context = (motion = true) => ({
   root: new THREE.Group(),
@@ -227,4 +228,66 @@ test('motion toggled while the scene is open shows and hides the signal on the n
   assert.equal(signal.visible, false)
   assert.equal(scene.update(ctx, 0.016), true)
   assert.equal(signal.visible, true)
+})
+
+test('deckLayout clones placements so caller mutations cannot corrupt cached geometry', () => {
+  const before = transformerMarkers()[0].position[1]
+  const layout = deckLayout()
+  layout.get('embedding').y = 1234
+  assert.equal(transformerMarkers()[0].position[1], before)
+  assert.notEqual(deckLayout().get('embedding').y, 1234)
+})
+
+test('disposeSubtree disposes InstancedMesh buffers, shared geometries, and deduped engraved textures once', () => {
+  const prevDoc = globalThis.document
+  let canvasesCreated = 0
+  const noop = () => {}
+  globalThis.document = {
+    createElement: () => {
+      canvasesCreated += 1
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ fillRect: noop, beginPath: noop, arc: noop, stroke: noop, moveTo: noop, lineTo: noop }),
+      }
+    },
+  }
+  try {
+    const { ctx, scene } = built(true)
+    assert.equal(canvasesCreated, 4, '7 plates/scales should deduplicate to 4 distinct engraved canvases')
+    let instancedDisposes = 0
+    const geometryDisposes = new Map()
+    const textureDisposes = new Map()
+    ctx.root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) {
+        obj.addEventListener('dispose', () => { instancedDisposes += 1 })
+      }
+      if (obj.geometry && !geometryDisposes.has(obj.geometry)) {
+        const g = obj.geometry
+        geometryDisposes.set(g, 0)
+        g.addEventListener('dispose', () => geometryDisposes.set(g, geometryDisposes.get(g) + 1))
+      }
+      const mat = obj.material
+      if (mat?.map instanceof THREE.Texture && !textureDisposes.has(mat.map)) {
+        const t = mat.map
+        textureDisposes.set(t, 0)
+        t.addEventListener('dispose', () => textureDisposes.set(t, textureDisposes.get(t) + 1))
+      }
+    })
+    // Stage.unmount() calls module.dispose() then disposeSubtree(root).
+    scene.dispose()
+    disposeSubtree(ctx.root)
+    assert.equal(instancedDisposes, 1, 'signal trail InstancedMesh must be disposed')
+    assert.equal(textureDisposes.size, 4, '4 unique engraved textures mounted on root')
+    assert.ok(geometryDisposes.size > 0)
+    for (const count of geometryDisposes.values()) {
+      assert.equal(count, 1, 'each shared geometry must be disposed exactly once')
+    }
+    for (const count of textureDisposes.values()) {
+      assert.equal(count, 1, 'each engraved texture must be disposed exactly once')
+    }
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document
+    else globalThis.document = prevDoc
+  }
 })

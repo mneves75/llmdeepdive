@@ -89,6 +89,18 @@ function mountSkyStage(figure: HTMLElement): () => void {
     mount: ({ mountSky }) => {
       figure.dataset.skyState = 'booting'
       canvas.hidden = false
+      let revealTimer: ReturnType<typeof setTimeout> | undefined
+      let onPosterEnd: ((ev: TransitionEvent) => void) | null = null
+      const clearReveal = (): void => {
+        if (revealTimer !== undefined) {
+          clearTimeout(revealTimer)
+          revealTimer = undefined
+        }
+        if (onPosterEnd) {
+          poster.removeEventListener('transitionend', onPosterEnd)
+          onPosterEnd = null
+        }
+      }
       const mounted = mountSky({
         figure,
         canvas,
@@ -99,20 +111,33 @@ function mountSkyStage(figure: HTMLElement): () => void {
         onFirstFrame: () => {
           figure.dataset.skyState = 'live'
           const done = (): void => {
+            clearReveal()
             if (disposed || figure.dataset.skyState !== 'live') return
             poster.hidden = true
             mounted.begin()
           }
           const duration = Number.parseFloat(getComputedStyle(poster).transitionDuration) || 0
-          setTimeout(done, duration * 1000 + 60)
+          if (duration <= 0) {
+            queueMicrotask(done)
+            return
+          }
+          onPosterEnd = (ev: TransitionEvent) => {
+            if (ev.target === poster && ev.propertyName === 'opacity') done()
+          }
+          poster.addEventListener('transitionend', onPosterEnd)
+          revealTimer = setTimeout(done, duration * 1000 + 100)
         },
       })
       controller = mounted
       return {
         dispose: () => {
           disposed = true
+          clearReveal()
           mounted.dispose()
           controller = null
+          canvas.hidden = true
+          poster.hidden = false
+          delete figure.dataset.skyState
         },
       }
     },
